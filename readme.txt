@@ -2,21 +2,187 @@
 Contributors: razorfrog
 Tags: grid, post grid, display post, metafizzy, isotope
 Requires at least: 5.2
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.2
-Stable tag: 2.1.0
+Stable tag: 2.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-A minimal grid plugin built with Isotope.
+A lightweight grid of your posts, pages or custom post types, with sorting and filter buttons, built with Isotope.
 
 == Description ==
-Cinza Grid is a minimal grid plugin built with <a href="https://isotope.metafizzy.co/" target="_blank">Isotope</a> by Metafizzy. It makes lightweight and flexible grids that can be easily customized with CSS.
+Cinza Grid shows your posts, pages or any custom post type as a responsive grid. You write the HTML for one grid item, Cinza Grid repeats it for every post, and <a href="https://isotope.metafizzy.co/" target="_blank">Isotope</a> by Metafizzy lays the items out. You can add buttons that sort the grid or filter it by a category, tag or custom field, without reloading the page.
 
-Visit our website to view the <a href="https://razorfrog.com/cinza-grid/" target="_blank">plugin demo</a>.
+It's small on purpose: one script, no page builder, and no styling you have to fight. The grid looks like whatever HTML and CSS you give it.
+
+See it working on the <a href="https://razorfrog.com/cinza-grid/" target="_blank">plugin demo</a>.
+
+= Features =
+
+* Grids of posts, pages or any public custom post type
+* Pick the posts by taxonomy terms, and order them by date, title, menu order, a custom field or at random
+* Up to five breakpoints, each with its own number of columns, spacing and minimum item height
+* Two layouts: rows (FitRows) or Masonry
+* Sort buttons that reorder the grid by any text in the items
+* Filter buttons by custom field or taxonomy, with several filter groups combined
+* Optional filter links that open the grid already filtered, like `example.com/work/#filter=.blue`
+* Item templates with tags for the title, link, featured image, date, excerpt, content, terms, custom fields and shortcodes
+* Works with ACF and other custom field plugins: `%meta('field_name')%` reads any post meta
+
+= Settings, one by one =
+
+Each grid is its own post under **Cinza Grid** in the admin menu. The edit screen has four parts.
+
+**Source: which posts the grid shows**
+
+* **Post Type**: posts, pages or any public custom post type.
+* **Number of items**: how many posts to show. `-1` shows all of them.
+* **Order by**: date, ID, menu order (the Order box on pages), last modified, title, random, or a custom field. For a custom field, pick Meta Field (text) for words or Meta Field (number) for prices, years and other numbers, and type the field's name in the box next to it. With (text), `10` comes before `9`; with (number), `9` comes first.
+* **Order**: ASC is oldest first, A to Z, or lowest first. DESC is the reverse, so pick DESC for newest posts first (new grids start on ASC).
+* **Taxonomy** and **Taxonomy terms**: to show only some posts, enter the taxonomy's name (`category`, `post_tag`, or a custom one like `project_type`) and the term slugs, separated by commas (`news, events`). Posts in any of those terms are shown. Leave both empty to show every post.
+
+**Layout: how the grid looks at each screen width**
+
+* **Layout mode**: FitRows puts items in rows, so each row starts level. Use it for cards that are about the same height. Masonry stacks items into columns with no gaps, like a Pinterest board. Use it when items have different heights, such as photos in their own proportions.
+* **Full width**: makes the grid as wide as the browser window, even inside a narrower page column.
+* **Breakpoints**: five rows of settings, each starting at a minimum screen width. Breakpoint 1 always starts at 1px (phones). Each later breakpoint applies from its width up, so the widths must go up from row to row. The defaults are 1, 2, 3, 4 and 5 columns at 1, 500, 700, 900 and 1200px.
+* **Number of columns**: how many items fit side by side at that width.
+* **Items min-height**: the minimum height of each item in pixels, so short items line up with tall ones. `0` turns it off.
+* **Items spacing**: the gap between items in pixels.
+
+**Sorting: buttons that reorder the grid**
+
+One line per button, in the format `class / Button label`. Each button sorts the items by the text inside the element with that CSS class in your template. A "Default" button that puts the grid back in its first order is added automatically. To change its label, add a line `default / Your label`.
+
+Example: if your template has `<span class="item-title">%title%</span>` and `<span class="item-year">%meta('year')%</span>`, these lines add "Name" and "Year" buttons:
+
+    default / Newest
+    item-title / Name
+    item-year / Year
+
+Numbers, such as prices, years or counts, sort as numbers, so `9` comes before `10`. Currency signs, thousands commas and `%` are ignored. Text sorts A to Z, ignoring capitals.
+
+**Filters: buttons that show only some items**
+
+One line per group of buttons, in the format `tag / "All" button label / button, button, button`. The tag is `%meta('field_name')%` for a custom field or `%tax('taxonomy_name')%` for a taxonomy.
+
+    %tax('category')% / All news / Events, Press, Awards
+    %meta('color')% / All colors / Blue, Red, Yellow
+
+Each button shows the items whose term or field value matches its label. A term matches by its name or its slug. Capitals, spaces and punctuation don't matter, so a "Real Estate" button matches the term "Real Estate", the slug `real-estate` or the field value "real estate", and a "Sci-Fi & Fantasy" button matches the term "Sci-Fi & Fantasy". Custom fields that hold a list, like an ACF checkbox field, match any of their values.
+
+With more than one line, the groups combine: "Events" and "Blue" together show only blue events.
+
+* **Filter links**: when ticked, the page address holds the filter. Clicking a filter button updates it (`#filter=.events`), so visitors can copy or bookmark the filtered view, and links with `#filter=` open the grid already filtered. When it's off, the address is left alone and ignored.
+* **Limit items on filter**: the most items to show while a filter is on, such as `6` to show only the first six matches. `-1` shows all of them. With several filter groups, the grid can jump while it animates.
+
+**Skin: the template for one grid item**
+
+The HTML for one item, repeated for every post. It can use HTML, shortcodes and these tags:
+
+* `%title%`: the post title
+* `%url%`: the post's address
+* `%slug%`: the post's slug, handy as a CSS class
+* `%img%`: the featured image at full size
+* `%img('size')%`: the featured image at a size like `thumbnail`, `medium`, `medium_large` or `large`
+* `%imgurl%` and `%imgurl('size')%`: the featured image's address, for `src` or a CSS background
+* `%content%`: the post content (shortcodes in it are not run)
+* `%excerpt%`: the excerpt
+* `%date%` and `%date('l F j, Y')%`: the publish date, in the default or a <a href="https://wordpress.org/documentation/article/customize-date-and-time-format/" target="_blank">PHP date format</a>
+* `%tax('taxonomy_name')%`: the post's terms, separated by spaces
+* `%taxsep('taxonomy_name')%`: the terms separated by commas
+* `%taxurl('taxonomy_name')%`: the terms as links, separated by commas
+* `%meta('field_name')%`: a custom field's value
+* `%[shortcode]%`: a shortcode's output. The post's ID is added as `id`, so `%[my_shortcode size="small"]%` runs `[my_shortcode size="small" id="123"]`.
+
+A simple card with a linked image, title, date and excerpt:
+
+    <a href="%url%">%img('medium_large')%</a>
+    <h3><a href="%url%">%title%</a></h3>
+    <p class="item-date">%date%</p>
+    <p>%excerpt%</p>
+
+A team grid with ACF fields:
+
+    <img src="%imgurl('medium')%" alt="%title%" loading="lazy">
+    <h3>%title%</h3>
+    <p class="item-role">%meta('job_title')%</p>
+    <p class="item-team">%taxsep('department')%</p>
+
+= Styling with CSS =
+
+Each grid is a `div` with the ID `cinza-grid-123` (the grid's ID) and the class `cinza-grid`. Each item is a `div` with the class `cinza-grid-item`, plus `cinza-grid-` and the post's ID. Out of the box, items have a light gray background and 20px of padding. To remove them:
+
+    .cinza-grid-item {
+        background: none;
+        padding: 0;
+    }
+
+Sort and filter buttons are `button` elements with the class `button`, inside a `div` with the class `cinza-grid-button-group`. The selected button also has the class `is-checked`:
+
+    .cinza-grid-button-group .button {
+        background: #fff;
+        border: 1px solid #333;
+        color: #333;
+    }
+    .cinza-grid-button-group .button.is-checked {
+        background: #333;
+        color: #fff;
+    }
+
+Add your CSS in Appearance > Customize > Additional CSS, or in your theme.
 
 == Installation ==
-Upload the Cinza Grid plugin to your WordPress site, activate it, and start creating grids.
+
+1. Install Cinza Grid from Plugins > Add New, or upload the plugin folder to `/wp-content/plugins/`, and activate it.
+2. Go to **Cinza Grid > Add New** and give the grid a name (only you see it).
+3. Under **Source**, pick the post type and how many posts to show.
+4. Under **Skin**, enter the template for one item. Start with the simple card example in the Description, then change it.
+5. Publish the grid. A draft grid doesn't show on the site.
+6. Copy the shortcode from the **Shortcode** box, like `[cinzagrid id="123"]`, and paste it into any page, post or widget. In the block editor, use a Shortcode block.
+7. View the page and adjust the columns and spacing under **Layout** until it looks right.
+
+== Frequently Asked Questions ==
+
+= The shortcode shows "ERROR: This Cinza Grid is not published yet." =
+
+Publish the grid. Grids saved as drafts don't show on the site.
+
+= My grid is empty =
+
+Check the Source settings. If Taxonomy and Taxonomy terms are filled in, they need the taxonomy's name and the terms' slugs, not their display names: `category` and `press-releases`, not "Categories" and "Press Releases". You can see slugs under Posts > Categories (or the matching screen for your post type). Also check that the posts are published.
+
+= Items overlap or sit on top of each other =
+
+Isotope measures the items when the page loads. Images without a width and height can change size after that. Use `%img('size')%`, which adds the image's width and height, or set a height on images in your CSS. If a lazy-loading or optimization plugin delays images, exclude the grid's images from it.
+
+= A filter button shows no items =
+
+The button's label has to match the term's name or slug, or the field value, apart from capitals, spaces and punctuation. Check for a typo or an extra word. To see what a post matches, inspect a grid item in your browser: it has a `cgf-` class for each value, like `cgf-real-estate`.
+
+= Can I link to a filtered grid? =
+
+Yes. Turn on Filter links, then add `#filter=.` followed by the button's label in lowercase, with dashes for spaces: `example.com/news/#filter=.events`. Add more with dots, one per filter group: `#filter=.events.blue`. To also scroll to a part of the page, end with `.scrollto-` and the element's ID: `#filter=.events.scrollto-news`.
+
+= Can I show a custom field from ACF? =
+
+Yes. Use `%meta('field_name')%` with the field's name (not its label). It prints the value as stored, so it works best with text, number and select fields. For images, links or other complex fields, write a small shortcode that prints what you need and use it as `%[your_shortcode]%`, which receives the post's ID as `id`.
+
+= Can I use a different template on phones? =
+
+There is one template per grid, but you can hide or show parts of it with CSS media queries. The number of columns, spacing and item height change per breakpoint under Layout.
+
+= Can I put more than one grid on a page? =
+
+Yes. Each grid has its own ID, settings, buttons and CSS.
+
+= Where can I learn more about the layout options? =
+
+Cinza Grid uses <a href="https://isotope.metafizzy.co/" target="_blank">Isotope</a> for the layout, sorting and filtering. Its documentation explains how FitRows and Masonry place items. You don't need it to use the plugin: every Cinza Grid setting is explained in the Description.
+
+= I need help =
+
+Ask in the <a href="https://wordpress.org/support/plugin/cinza-grid/" target="_blank">support forum</a>. Include the grid's settings, your template, and a link to the page if you can.
 
 == Screenshots ==
 1. Global grid options
@@ -25,6 +191,27 @@ Upload the Cinza Grid plugin to your WordPress site, activate it, and start crea
 == Changelog ==
 
 Newest first. Dates are YYYY-MM-DD.
+
+= 2.2.0 (2026-12-18) =
+Added
+* Full documentation on the plugin page: every setting explained, template examples, CSS examples and a FAQ.
+* Short help under each setting on the grid edit screen.
+* `%slug%` is now listed among the template tags (it already worked).
+* A "Cinza Grid guide" button in the Documentation box, next to the Isotope docs link.
+* Meta Field (number) in Order by, to order posts by a number field such as a price or year.
+
+Changed
+* Tested with WordPress 7.2.
+* Sort buttons sort numbers as numbers (9 before 10, prices and years in order) and text A to Z ignoring capitals.
+* Filter buttons match a term by its name or its slug, and ignore capitals, spaces and punctuation, so labels like "Sci-Fi & Fantasy" and values that start with a digit, like years, work. Items get a `cgf-` class for each filter value; the old classes are still added, so existing CSS keeps working.
+* Custom fields that hold a list (like ACF checkboxes) can be filtered by any of their values.
+* The Query string option is now called Filter links, and it now controls both halves: updating the address on click and opening `#filter=` links. Links to a grid with the option off no longer filter it.
+* Filter buttons no longer have an `id` attribute (it was repeated on pages with more than one grid).
+
+Fixed
+* Sort buttons did nothing on most page loads. When the page finished loading before the grid was set up (usual on a fast or cached page), the grid was created without its sort settings.
+* Filtering on a custom field that holds a list, like an ACF checkbox field, caused a fatal error on PHP 8.
+* Several setting labels on the edit screen pointed to the wrong field, so clicking them (or using a screen reader) went to "Order".
 
 = 2.1.0 (2026-11-18) =
 Added
@@ -274,6 +461,9 @@ Added
 First beta release.
 
 == Upgrade Notice ==
+
+= 2.2.0 =
+Full documentation, number-aware sorting and more reliable filter buttons. If you link to filtered grids (#filter=), turn on Filter links in those grids.
 
 = 2.0.1 =
 Fixes grid templates breaking when a grid is saved (images showing the placeholder instead of the photo).

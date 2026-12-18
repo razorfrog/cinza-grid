@@ -108,7 +108,7 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 
 	// Retrieves an array of the latest posts, or posts matching the given criteria
 	// https://developer.wordpress.org/reference/functions/get_posts/
-	$aux_orderby_meta   = $cgrid_orderby === "meta_value";
+	$aux_orderby_meta   = in_array( $cgrid_orderby, array( 'meta_value', 'meta_value_num' ), true );
 	$aux_taxonomy       = !empty($cgrid_tax) && !empty($cgrid_tax_terms);
 	$aux_taxonomy_terms = explode(",", $cgrid_tax_terms);
 
@@ -118,7 +118,7 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 			'post_status' => 'publish',
 			'numberposts' => $cgrid_num,
 			'meta_key'    => $cgrid_orderby_meta,
-			'orderby'     => 'meta_value',
+			'orderby'     => $cgrid_orderby,
 			'order'       => $cgrid_order,
 			'tax_query'   => array(
 				array(
@@ -149,7 +149,7 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 			'post_status' => 'publish',
 			'numberposts' => $cgrid_num,
 			'meta_key'    => $cgrid_orderby_meta,
-			'orderby'     => 'meta_value',
+			'orderby'     => $cgrid_orderby,
 			'order'       => $cgrid_order,
 		);
 	} else {
@@ -188,7 +188,7 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 					} else {
 						$sort_key = sanitize_html_class($sort_key_raw);
 						$sorts_btns_temp .= '<button class="button" data-sort-by="'. esc_attr($sort_key) .'">'. esc_html($sort_label_raw) .'</button>';
-						$sorts_data      .= "'" . $sort_key . "': '.{$sort_key}', ";
+						$sorts_data      .= "'" . $sort_key . "': cgridSortValue('." . $sort_key . "'), ";
 					}
 				}
 			}
@@ -229,8 +229,11 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 						$filter_buttons = explode(",", $filter_substring3);
 						foreach ($filter_buttons as $filter_button) {
 							$btn_label = trim($filter_button);
-							$btn_class = sanitize_html_class( strtolower( preg_replace('/\s+/', '-', $btn_label) ) );
-							$filters .= '<button class="button" id="'. esc_attr($btn_class) .'" data-filter=".'. esc_attr($btn_class) .'">'. esc_html($btn_label) .'</button>';
+							if ( '' === $btn_label ) {
+								continue;
+							}
+							$btn_class = cgrid_filter_class( $btn_label );
+							$filters .= '<button class="button" data-filter=".'. esc_attr($btn_class) .'">'. esc_html($btn_label) .'</button>';
 						}
 					$filters .= '</div>';
 				}
@@ -242,11 +245,31 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 
 	$script = "<script>
 
+	// Lay the grid out again once images have loaded. Only touch a grid the
+	// ready handler below has already set up: on a fast or cached page, load
+	// can fire first, and creating the grid here without its options left the
+	// sort buttons with nothing to sort by.
 	jQuery(window).on('load', function() {
-		var grid = jQuery('#cinza-grid-".intval($grid_id)."').isotope();
+		var grid = jQuery('#cinza-grid-".intval($grid_id)."');
+		if ( grid.data('isotope') ) {
+			grid.isotope('layout');
+		}
 	});
 
 	jQuery(document).ready(function($) {
+
+			// Sort by the text in an element, as a number when the text is a number
+			// (prices, years, counts), so 9 comes before 10. Text sorts A to Z, ignoring capitals.
+			function cgridSortValue( selector ) {
+				return function( itemElem ) {
+					var text = $( itemElem ).find( selector ).first().text().trim();
+					var plain = text.replace( /[\s\$€£¥,%]/g, '' ); // drop spaces, currency signs, thousands commas and %
+					if ( plain !== '' && /^-?\d*\.?\d+$/.test( plain ) ) {
+						return parseFloat( plain );
+					}
+					return text.toLowerCase();
+				};
+			}
 
 			var grid = $('#cinza-grid-".intval($grid_id)."').isotope
 			({
@@ -262,7 +285,7 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 				$('#cinza-grid-".intval($grid_id)."-sorts').on( 'click', 'button', function()
 				{
 						var sortByValue = $(this).attr('data-sort-by');
-						grid.isotope({ sortBy: sortByValue });
+						grid.isotope('updateSortData').isotope({ sortBy: sortByValue });
 				});
 
 				// change is-checked class on buttons
@@ -313,7 +336,7 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 
 				// change query string in real time
 				if( ".intval($cgrid_query_string)." == 1 ) {
-					location.hash = 'filter=' + encodeURIComponent( filterValue );
+					location.hash = 'filter=' + encodeURIComponent( filterValue.replace( /\.cgf-/g, '.' ) );
 				}
 			});
 
@@ -357,48 +380,42 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 			return hashFilter;
 		}
 
-		var isIsotopeInit = false;
+		// Open the grid already filtered from a link like #filter=.blue.events,
+		// with an optional .scrollto-elementID at the end.
 		function onHashchange()
 		{
 			var hashFilter = getHashFilter();
-
-			if ( !hashFilter && isIsotopeInit ) {
+			// Filter links are part of the Query string option: off means the address is ignored.
+			if ( ".intval($cgrid_query_string)." != 1 || !hashFilter || typeof filterButtonGroup === 'undefined' ) {
 				return;
 			}
 
-			isIsotopeInit = true;
+			var parts = hashFilter.replace( /^\./, '' ).split( '.' );
+			var scrollID = '';
 
-			grid.isotope
-			({
-				itemSelector: '.cinza-grid-item',
-				filter: hashFilter
+			parts.forEach( function( part ) {
+				part = part.trim();
+				if ( !part || part === '*' ) {
+					return;
+				}
+				if ( part.indexOf( 'scrollto-' ) === 0 ) {
+					scrollID = part.replace( 'scrollto-', '' ); // IDs keep their capitals
+					return;
+				}
+				part = part.toLowerCase();
+				var button = filterButtonGroup.find( '[data-filter=\".cgf-' + part + '\"]' ).first();
+				if ( !button.length ) {
+					// Links saved from 2.1.0 and earlier wrote & as -amp- (food-amp-leisure)
+					button = filterButtonGroup.find( '[data-filter=\".cgf-' + part.replace( /-amp-/g, '-' ) + '\"]' ).first();
+				}
+				button.click();
 			});
 
-			if ( hashFilter )
-			{
-				// remove first dot so we don't have hashSplit[0] empty
-				var hashSplit = hashFilter.substring(1, hashFilter.length).split('.');
-
-				// checks if scrollto is in the query string
-				var scrollCheck = hashFilter.indexOf('scrollto');
-
-				// if scrollto is in found in the array
-				if ( scrollCheck > -1 )
-				{
-					// get scrollto ID, which should always be the last item in the array
-					var scrollID = '#' + hashSplit[hashSplit.length - 1].replace('scrollto-','');
-
-					// remove scrollto item from the array
-					hashSplit.splice(hashSplit.length - 1, 1);
-
-					// scroll to ID
-					document.querySelector(String(scrollID)).scrollIntoView({ behavior:  'smooth' });
+			if ( scrollID ) {
+				var target = document.getElementById( scrollID );
+				if ( target ) {
+					target.scrollIntoView({ behavior: 'smooth' });
 				}
-
-				hashSplit.forEach(element =>
-				{
-					filterButtonGroup.find('[data-filter=\".' + element + '\"]').click();
-				});
 			}
 		}
 		$(window).on( 'hashchange', onHashchange );
@@ -538,6 +555,15 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 
 			$characters = array("&amp;", "---", "/");
 			$encoded_classes = str_replace($characters, '-', strtolower($filter_classes));
+			if (!empty($filters_temp)) {
+				$match_classes = array();
+				foreach ($filter_lines as $filter_line) {
+					$match_classes = array_merge( $match_classes, cgrid_filter_item_classes( $post, $filter_line ) );
+				}
+				if ( $match_classes ) {
+					$encoded_classes .= ' ' . implode( ' ', array_unique( $match_classes ) );
+				}
+			}
 			$grid .= '<div class="cinza-grid-item cinza-grid-'. intval($post->ID) . esc_attr($encoded_classes) .'">'. str_replace($code1, $code2, $grid_item) .'</div>';
 		}
 	}
@@ -556,6 +582,58 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 	return $sorts . $filters . $grid . $style . $script;
 }
 
+/**
+ * The CSS class that ties a filter button to the grid items it shows.
+ *
+ * A button labeled "Sci-Fi & Fantasy", the term name "Sci-Fi &amp; Fantasy"
+ * and the slug "sci-fi-fantasy" all become cgf-sci-fi-fantasy, so buttons
+ * match whether they use a term's name or its slug, with any capitals,
+ * spaces or punctuation. The prefix keeps values that start with a digit,
+ * like years, valid as CSS classes.
+ *
+ * @param string $value Button label, term name or slug, or field value.
+ * @return string Class, or '' when nothing is left of the value.
+ */
+function cgrid_filter_class( $value ) {
+	$value = html_entity_decode( (string) $value, ENT_QUOTES, 'UTF-8' );
+	$slug  = sanitize_html_class( sanitize_title( $value ) );
+	return '' === $slug ? '' : 'cgf-' . $slug;
+}
+
+/**
+ * Matching classes for one post and one line of the Filters setting.
+ *
+ * %tax('taxonomy')% gives a class for each term's name and slug.
+ * %meta('field')% gives a class for the field's value, or for each value
+ * when the field holds a list (like an ACF checkbox field).
+ *
+ * @param WP_Post $post        Grid item.
+ * @param string  $filter_line One line of the Filters setting.
+ * @return string[]
+ */
+function cgrid_filter_item_classes( $post, $filter_line ) {
+	$classes = array();
+
+	if ( preg_match( cgrid_skin_tag_pattern( 'tax' ), $filter_line, $m ) ) {
+		$terms = get_the_terms( $post->ID, trim( $m[1] ) );
+		if ( $terms && ! is_wp_error( $terms ) ) {
+			foreach ( $terms as $term ) {
+				$classes[] = cgrid_filter_class( $term->name );
+				$classes[] = cgrid_filter_class( $term->slug );
+			}
+		}
+	} elseif ( preg_match( cgrid_skin_tag_pattern( 'meta' ), $filter_line, $m ) ) {
+		$values = get_post_meta( $post->ID, trim( $m[1] ), true );
+		foreach ( (array) $values as $value ) {
+			if ( is_scalar( $value ) ) {
+				$classes[] = cgrid_filter_class( $value );
+			}
+		}
+	}
+
+	return array_filter( $classes );
+}
+
 function cgrid_filter_meta_replace($post, $filters_temp) {
 	if (strpos($filters_temp, '%meta(') !== false) {
 		$meta_start_position   = strpos($filters_temp, "%meta(");
@@ -564,6 +642,9 @@ function cgrid_filter_meta_replace($post, $filters_temp) {
 		$meta_code             = substr($filters_temp, $meta_start_position+1, $meta_close_paranthesis-$meta_start_position);
 		$meta_code_args        = substr($filters_temp, $meta_open_paranthesis+2, $meta_close_paranthesis-$meta_open_paranthesis-3);
 		$meta_formatted        = get_post_meta( $post->ID, $meta_code_args, true );
+		if ( is_array( $meta_formatted ) ) { // List fields, like ACF checkboxes: these classes come from cgrid_filter_item_classes().
+			return '';
+		}
 		// ensure valid CSS class fragment
 		$meta_class            = sanitize_html_class( strtolower( preg_replace('/\s+/', '-', $meta_formatted) ) );
 		return " " . $meta_class;
