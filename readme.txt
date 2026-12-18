@@ -4,7 +4,7 @@ Tags: grid, post grid, display post, metafizzy, isotope
 Requires at least: 5.2
 Tested up to: 7.2
 Requires PHP: 7.2
-Stable tag: 2.2.0
+Stable tag: 2.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -23,6 +23,7 @@ See it working on the <a href="https://razorfrog.com/cinza-grid/" target="_blank
 * Pick the posts by taxonomy terms, and order them by date, title, menu order, a custom field or at random
 * Up to five breakpoints, each with its own number of columns, spacing and minimum item height
 * Two layouts: rows (FitRows) or Masonry
+* Load more: show the first items with a Load more button, or load more as the visitor scrolls (infinite scroll)
 * Sort buttons that reorder the grid by any text in the items
 * Filter buttons by custom field or taxonomy, with several filter groups combined
 * Optional filter links that open the grid already filtered, like `example.com/work/#filter=.blue`
@@ -45,6 +46,10 @@ Each grid is its own post under **Cinza Grid** in the admin menu. The edit scree
 
 * **Layout mode**: FitRows puts items in rows, so each row starts level. Use it for cards that are about the same height. Masonry stacks items into columns with no gaps, like a Pinterest board. Use it when items have different heights, such as photos in their own proportions.
 * **Full width**: makes the grid as wide as the browser window, even inside a narrower page column.
+* **Load more**: how many items to show at first, such as `12`. A Load more button under the grid shows the rest. `0` shows every item. All items are still on the page, hidden until loaded, so sorting and filtering cover every item and search engines see them all. Choosing a filter starts again from the first items.
+* **Items per load**: how many items each load adds. `0` adds the same number as Load more.
+* **Button text**: the Load more button's label. Empty means "Load more".
+* **Infinite scroll**: loads more items on their own as the visitor scrolls near the end of the grid. The button stays, for keyboard and screen reader users.
 * **Breakpoints**: five rows of settings, each starting at a minimum screen width. Breakpoint 1 always starts at 1px (phones). Each later breakpoint applies from its width up, so the widths must go up from row to row. The defaults are 1, 2, 3, 4 and 5 columns at 1, 500, 700, 900 and 1200px.
 * **Number of columns**: how many items fit side by side at that width.
 * **Items min-height**: the minimum height of each item in pixels, so short items line up with tall ones. `0` turns it off.
@@ -74,7 +79,7 @@ Each button shows the items whose term or field value matches its label. A term 
 With more than one line, the groups combine: "Events" and "Blue" together show only blue events.
 
 * **Filter links**: when ticked, the page address holds the filter. Clicking a filter button updates it (`#filter=.events`), so visitors can copy or bookmark the filtered view, and links with `#filter=` open the grid already filtered. When it's off, the address is left alone and ignored.
-* **Limit items on filter**: the most items to show while a filter is on, such as `6` to show only the first six matches. `-1` shows all of them. With several filter groups, the grid can jump while it animates.
+* **Limit items on filter**: the most items to show while a filter is on, such as `6` to show only the first six matches, in the current sort order. `-1` shows all of them.
 
 **Skin: the template for one grid item**
 
@@ -130,6 +135,12 @@ Sort and filter buttons are `button` elements with the class `button`, inside a 
         color: #fff;
     }
 
+The Load more button is a `button` with the classes `button cinza-grid-load-more-button`, inside a `div` with the class `cinza-grid-load-more` and the ID `cinza-grid-123-more`:
+
+    .cinza-grid-load-more .button {
+        padding: 12px 32px;
+    }
+
 Add your CSS in Appearance > Customize > Additional CSS, or in your theme.
 
 == Installation ==
@@ -159,6 +170,10 @@ Isotope measures the items when the page loads. Images without a width and heigh
 = A filter button shows no items =
 
 The button's label has to match the term's name or slug, or the field value, apart from capitals, spaces and punctuation. Check for a typo or an extra word. To see what a post matches, inspect a grid item in your browser: it has a `cgf-` class for each value, like `cgf-real-estate`.
+
+= Can the grid load more posts as the visitor scrolls? =
+
+Yes. Set **Load more** to the number of items to show at first, and turn on **Infinite scroll**. The grid then shows those items with a Load more button under it, and adds more as the visitor scrolls near the end. Every post is already on the page, hidden until it's shown, so sorting and filtering still work across all of them. For a grid of hundreds of posts with large images, set **Number of items** to keep the page light.
 
 = Can I link to a filtered grid? =
 
@@ -191,6 +206,15 @@ Ask in the <a href="https://wordpress.org/support/plugin/cinza-grid/" target="_b
 == Changelog ==
 
 Newest first. Dates are YYYY-MM-DD.
+
+= 2.3.0 (2026-12-18) =
+Added
+* Load more: show only the first items of a grid, with a Load more button for the rest. Set how many to show at first, how many each click adds, and the button text.
+* Infinite scroll: an option to load more items as the visitor scrolls to the end of the grid.
+* After a click on Load more, keyboard focus moves to the first new item, and screen readers hear how many items are showing.
+
+Changed
+* Limit items on filter now follows the current sort order, and the grid no longer jumps while it animates.
 
 = 2.2.0 (2026-12-18) =
 Added
@@ -461,6 +485,9 @@ Added
 First beta release.
 
 == Upgrade Notice ==
+
+= 2.3.0 =
+Adds Load more and infinite scroll. Grids look the same until you set Load more.
 
 = 2.2.0 =
 Full documentation, number-aware sorting and more reliable filter buttons. If you link to filtered grids (#filter=), turn on Filter links in those grids.

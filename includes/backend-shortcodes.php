@@ -80,6 +80,17 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 	$cgrid_full_width  = isset($cgrid_options['cgrid_full_width']) ? esc_attr($cgrid_options['cgrid_full_width']) : '0';
 	$cgrid_query_string= isset($cgrid_options['cgrid_query_string']) ? esc_attr($cgrid_options['cgrid_query_string']) : '0';
 	$cgrid_max_filter  = isset($cgrid_options['cgrid_max_filter']) ? esc_attr($cgrid_options['cgrid_max_filter']) : '-1';
+	$cgrid_load_more   = isset($cgrid_options['cgrid_load_more']) ? max( 0, intval($cgrid_options['cgrid_load_more']) ) : 0;
+	$cgrid_load_more_step = isset($cgrid_options['cgrid_load_more_step']) ? max( 0, intval($cgrid_options['cgrid_load_more_step']) ) : 0;
+	if ( $cgrid_load_more_step < 1 ) {
+		$cgrid_load_more_step = $cgrid_load_more;
+	}
+	$cgrid_load_more_scroll = ( isset($cgrid_options['cgrid_load_more_scroll']) && '1' === (string) $cgrid_options['cgrid_load_more_scroll'] ) ? 1 : 0;
+	$cgrid_load_more_label  = ( isset($cgrid_options['cgrid_load_more_label']) && '' !== trim( $cgrid_options['cgrid_load_more_label'] ) ) ? $cgrid_options['cgrid_load_more_label'] : __( 'Load more', 'cinza-grid' );
+	/* translators: {shown} and {total} are numbers of grid items. Keep the braces. */
+	$cgrid_status_text = __( 'Showing {shown} of {total} items', 'cinza-grid' );
+	// Load more and Limit items on filter both show part of the grid; the script below works out which part.
+	$cgrid_limited     = ( $cgrid_load_more > 0 || intval( $cgrid_max_filter ) > 0 ) ? 1 : 0;
 
 	$cgrid_breakpoint_1= 1;
 	$cgrid_columns_1   = isset($cgrid_options['cgrid_columns_1']) ? esc_attr($cgrid_options['cgrid_columns_1']) : '1';
@@ -271,13 +282,140 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 				};
 			}
 
-			var grid = $('#cinza-grid-".intval($grid_id)."').isotope
+			// Which items the grid may show when it shows only part of them (Load more,
+			// Limit items on filter). All items stay on the page; Isotope hides the rest.
+			var cgridLimited   = ".intval($cgrid_limited)." === 1;
+			var cgridLoadMore  = ".intval($cgrid_load_more).";
+			var cgridStep      = ".intval($cgrid_load_more_step).";
+			var cgridMaxFilter = ".intval($cgrid_max_filter).";
+			var cgridShown     = cgridLoadMore;
+			var cgridFilter    = '*';
+			var cgridSort      = 'original-order';
+			var gridElem       = $('#cinza-grid-".intval($grid_id)."');
+			var moreWrap       = $('#cinza-grid-".intval($grid_id)."-more');
+			var cgridSet       = gridElem.children('.cinza-grid-item').get();
+			if ( cgridLoadMore > 0 ) {
+				cgridSet = cgridSet.slice( 0, cgridLoadMore );
+			}
+			function cgridInSet( itemElem ) {
+				return cgridSet.indexOf( itemElem || this ) !== -1;
+			}
+
+			// Items after the first ones start hidden in the HTML, so they don't flash
+			// before the grid is set up. Isotope takes over hiding them from here.
+			gridElem.children('.cinza-grid-later').removeClass('cinza-grid-later');
+
+			var grid = gridElem.isotope
 			({
 					itemSelector: '.cinza-grid-item',
 					layoutMode: '".esc_js($cgrid_layout)."',
 					transitionDuration: '0.4s',
+					filter: cgridLimited ? cgridInSet : '*',
 					getSortData: {".$sorts_data."}
 			});
+
+			var cgridRelayoutTimer = null;
+			function cgridRelayout() {
+				clearTimeout( cgridRelayoutTimer );
+				cgridRelayoutTimer = setTimeout( function() { grid.isotope('layout'); }, 100 );
+			}
+
+			// Work out which items to show (matching the filter, in the sort order,
+			// up to the limit), lay the grid out, and update the Load more button.
+			function cgridRefresh( focusNew ) {
+				var iso = grid.data('isotope');
+				var before = cgridSet.slice();
+				var matching = iso.items.filter( function( item ) {
+					return cgridFilter === '*' || $( item.element ).is( cgridFilter );
+				});
+				if ( cgridSort !== 'original-order' ) {
+					matching = matching.slice().sort( function( a, b ) {
+						var x = a.sortData[ cgridSort ], y = b.sortData[ cgridSort ];
+						return x > y ? 1 : ( x < y ? -1 : 0 );
+					});
+				}
+				var limit = cgridLoadMore > 0 ? cgridShown : matching.length;
+				var capped = false;
+				if ( cgridMaxFilter > 0 && cgridFilter !== '*' && limit > cgridMaxFilter ) {
+					limit = cgridMaxFilter;
+					capped = true;
+				}
+				cgridSet = matching.slice( 0, limit ).map( function( item ) { return item.element; } );
+
+				grid.isotope({
+					filter: cgridInSet,
+					sortBy: cgridSort === 'original-order' ? 'original-order' : [ cgridSort, 'original-order' ]
+				});
+
+				var hasMore = cgridLoadMore > 0 && !capped && matching.length > cgridSet.length;
+				if ( moreWrap.length ) {
+					moreWrap.find('.cinza-grid-load-more-button').prop( 'hidden', !hasMore );
+					moreWrap.find('.cinza-grid-status').text(
+						'".esc_js($cgrid_status_text)."'.replace( '{shown}', cgridSet.length ).replace( '{total}', matching.length )
+					);
+				}
+
+				// Images in newly shown items often load only now (lazy loading) and make
+				// the item taller: lay the grid out again as each one arrives.
+				var newItems = cgridSet.filter( function( el ) { return before.indexOf( el ) === -1; } );
+				$( newItems ).find('img').each( function() {
+					if ( !this.complete ) {
+						$( this ).one( 'load', cgridRelayout );
+					}
+				});
+
+				// After a click on Load more, move keyboard focus to the first new item.
+				if ( focusNew ) {
+					var firstNew = cgridSet.filter( function( el ) { return before.indexOf( el ) === -1; } )[0];
+					if ( firstNew ) {
+						setTimeout( function() {
+							var target = $( firstNew ).find('a, button, input, select, textarea, [tabindex]').filter(':visible').first();
+							if ( !target.length ) {
+								target = $( firstNew ).attr( 'tabindex', '-1' );
+							}
+							target.trigger('focus');
+						}, 450 );
+					}
+				}
+			}
+
+			if ( cgridLoadMore > 0 && moreWrap.length ) {
+				cgridRefresh( false );
+
+				moreWrap.on( 'click', '.cinza-grid-load-more-button', function() {
+					cgridShown += cgridStep;
+					cgridRefresh( true );
+				});
+
+				if ( ".intval($cgrid_load_more_scroll)." === 1 ) {
+					// Infinite scroll: load more once the end of the grid comes near the bottom of the window.
+					// A scroll that comes in while a load is still settling is kept and checked
+					// once it's done, or a visitor already at the bottom of the page would get stuck.
+					var cgridBusy = false, cgridPending = false;
+					function cgridScrollCheck() {
+						if ( moreWrap.find('.cinza-grid-load-more-button').prop('hidden') ) {
+							return;
+						}
+						if ( cgridBusy ) {
+							cgridPending = true;
+							return;
+						}
+						if ( moreWrap[0].getBoundingClientRect().top < window.innerHeight + 200 ) {
+							cgridBusy = true;
+							cgridShown += cgridStep;
+							cgridRefresh( false );
+							setTimeout( function() {
+								cgridBusy = false;
+								if ( cgridPending ) {
+									cgridPending = false;
+									cgridScrollCheck();
+								}
+							}, 600 );
+						}
+					}
+					window.addEventListener( 'scroll', cgridScrollCheck, { passive: true } );
+				}
+			}
 
 			if( '".($sorts ? '1' : '')."' != '' )
 			{
@@ -285,7 +423,13 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 				$('#cinza-grid-".intval($grid_id)."-sorts').on( 'click', 'button', function()
 				{
 						var sortByValue = $(this).attr('data-sort-by');
-						grid.isotope('updateSortData').isotope({ sortBy: sortByValue });
+						grid.isotope('updateSortData');
+						if ( cgridLimited ) {
+							cgridSort = sortByValue;
+							cgridRefresh( false );
+						} else {
+							grid.isotope({ sortBy: sortByValue });
+						}
 				});
 
 				// change is-checked class on buttons
@@ -319,20 +463,15 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 				// combine filters
 				var filterValue = concatValues( filters );
 
-				// limit number if items filtered
-				if(".intval($cgrid_max_filter)." > 0) {
-						// Set max number of items visible when filter is active
-						var filterSelector = filterValue.replace(/\\*/g, '');
-						var items = $('#cinza-grid-".intval($grid_id)." .cinza-grid-item').removeClass('filter-limit');
-
-						if(filterSelector) {
-								var filteredItems = items.filter(filterSelector);
-								filteredItems.slice(".intval($cgrid_max_filter).").addClass('filter-limit');
-						}
+				if ( cgridLimited ) {
+					// '*' is the All button; with several groups the value can be '*.cgf-red' or '**'
+					cgridFilter = filterValue.replace( /\\*/g, '' ) || '*';
+					cgridShown = cgridLoadMore; // a new filter starts again from the first items
+					cgridRefresh( false );
+				} else {
+					// set filter for Isotope, which triggers the script for layout
+					grid.isotope({ filter: filterValue });
 				}
-
-				// set filter for Isotope, which triggers the script for layout
-				grid.isotope({ filter: filterValue });
 
 				// change query string in real time
 				if( ".intval($cgrid_query_string)." == 1 ) {
@@ -429,6 +568,7 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 	if ( !empty( $posts ) ){
 		$debug = "";
 
+		$item_index = 0;
 		foreach ( $posts as $post ) {
 			$grid_item = isset($cgrid_skin['cgrid_skin_content']) ? $cgrid_skin['cgrid_skin_content'] : '';
 			$filter_classes = "";
@@ -564,10 +704,19 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 					$encoded_classes .= ' ' . implode( ' ', array_unique( $match_classes ) );
 				}
 			}
-			$grid .= '<div class="cinza-grid-item cinza-grid-'. intval($post->ID) . esc_attr($encoded_classes) .'">'. str_replace($code1, $code2, $grid_item) .'</div>';
+			$later_class = ( $cgrid_load_more > 0 && $item_index >= $cgrid_load_more ) ? ' cinza-grid-later' : '';
+			$item_index++;
+			$grid .= '<div class="cinza-grid-item cinza-grid-'. intval($post->ID) . esc_attr($encoded_classes) . $later_class .'">'. str_replace($code1, $code2, $grid_item) .'</div>';
 		}
 	}
 	$grid .= '</div>';
+
+	if ( $cgrid_load_more > 0 ) {
+		$grid .= '<div id="cinza-grid-'.intval($grid_id).'-more" class="cinza-grid-load-more">'
+			. '<button type="button" class="button cinza-grid-load-more-button" aria-controls="cinza-grid-'.intval($grid_id).'"'. ( count( $posts ) > $cgrid_load_more ? '' : ' hidden' ) .'>'. esc_html( $cgrid_load_more_label ) .'</button>'
+			. '<span class="cinza-grid-status" role="status"></span>'
+			. '</div>';
+	}
 
 	// Style
 	$style = "<style>";

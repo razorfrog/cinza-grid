@@ -198,6 +198,10 @@ function cgrid_meta_box_options( $post ) {
 	$temp_full_width = isset($cgrid_options['cgrid_full_width']) ? esc_attr($cgrid_options['cgrid_full_width']) : '0';
 	$temp_query_string = isset($cgrid_options['cgrid_query_string']) ? esc_attr($cgrid_options['cgrid_query_string']) : '0';
 	$temp_max_filter = isset($cgrid_options['cgrid_max_filter']) ? esc_attr($cgrid_options['cgrid_max_filter']) : '-1';
+	$temp_load_more = isset($cgrid_options['cgrid_load_more']) ? esc_attr($cgrid_options['cgrid_load_more']) : '0';
+	$temp_load_more_step = isset($cgrid_options['cgrid_load_more_step']) ? esc_attr($cgrid_options['cgrid_load_more_step']) : '0';
+	$temp_load_more_scroll = isset($cgrid_options['cgrid_load_more_scroll']) ? esc_attr($cgrid_options['cgrid_load_more_scroll']) : '0';
+	$temp_load_more_label = isset($cgrid_options['cgrid_load_more_label']) ? esc_attr($cgrid_options['cgrid_load_more_label']) : '';
 
 	$temp_breakpoint_1 = 1;
 	$temp_columns_1 = isset($cgrid_options['cgrid_columns_1']) ? esc_attr($cgrid_options['cgrid_columns_1']) : '1';
@@ -360,6 +364,40 @@ function cgrid_meta_box_options( $post ) {
 				</td>
 				<td class="cgrid-options col-2">
 					<input type="checkbox" name="cgrid_full_width" id="cgrid_full_width" class="widefat cgrid-full_width" value="1" <?php checked('1', $temp_full_width); ?> /> <label for="cgrid_full_width">Make the grid as wide as the browser window, even inside a narrower page column.</label>
+				</td>
+			</tr>
+			<tr>
+				<td class="cgrid-options col-1">
+					<label for="cgrid_load_more">Load more</label>
+				</td>
+				<td class="cgrid-options col-2">
+					<input type="number" min="0" name="cgrid_load_more" id="cgrid_load_more" value="<?php echo esc_attr($temp_load_more); ?>" />
+					<p class="description"><?php esc_html_e( 'How many items to show at first, with a Load more button under the grid for the rest. 0 shows every item. All items are still on the page, so sorting and filtering cover them all, and search engines see them.', 'cinza-grid' ); ?></p>
+				</td>
+			</tr>
+			<tr>
+				<td class="cgrid-options col-1">
+					<label for="cgrid_load_more_step">Items per load</label>
+				</td>
+				<td class="cgrid-options col-2">
+					<input type="number" min="0" name="cgrid_load_more_step" id="cgrid_load_more_step" value="<?php echo esc_attr($temp_load_more_step); ?>" />
+					<p class="description"><?php esc_html_e( 'How many more items each load adds. 0 adds the same number as Load more.', 'cinza-grid' ); ?></p>
+				</td>
+			</tr>
+			<tr>
+				<td class="cgrid-options col-1">
+					<label for="cgrid_load_more_label">Button text</label>
+				</td>
+				<td class="cgrid-options col-2">
+					<input type="text" class="regular-text" name="cgrid_load_more_label" id="cgrid_load_more_label" value="<?php echo esc_attr($temp_load_more_label); ?>" placeholder="<?php esc_attr_e( 'Load more', 'cinza-grid' ); ?>" />
+				</td>
+			</tr>
+			<tr>
+				<td class="cgrid-options col-1">
+					Infinite scroll
+				</td>
+				<td class="cgrid-options col-2">
+					<input type="checkbox" name="cgrid_load_more_scroll" id="cgrid_load_more_scroll" value="1" <?php checked('1', $temp_load_more_scroll); ?> /> <label for="cgrid_load_more_scroll"><?php esc_html_e( 'Load more items on their own as the visitor scrolls down to the end of the grid. The button stays for keyboard and screen reader users.', 'cinza-grid' ); ?></label>
 				</td>
 			</tr>
 			<tr class="tr-separator">
@@ -832,6 +870,9 @@ function cgrid_save_fields_meta_boxes( $post_id ) {
 	// Integers
 	$cgrid_num          = isset( $_POST['cgrid_num'] )          ? intval( wp_unslash( $_POST['cgrid_num'] ) )          : -1;
 	$cgrid_max_filter   = isset( $_POST['cgrid_max_filter'] )   ? intval( wp_unslash( $_POST['cgrid_max_filter'] ) )   : -1;
+	$cgrid_load_more      = isset( $_POST['cgrid_load_more'] )      ? max( 0, intval( wp_unslash( $_POST['cgrid_load_more'] ) ) )      : 0;
+	$cgrid_load_more_step = isset( $_POST['cgrid_load_more_step'] ) ? max( 0, intval( wp_unslash( $_POST['cgrid_load_more_step'] ) ) ) : 0;
+	$cgrid_load_more_label = isset( $_POST['cgrid_load_more_label'] ) ? sanitize_text_field( wp_unslash( $_POST['cgrid_load_more_label'] ) ) : '';
 
 	$cgrid_columns_1    = isset( $_POST['cgrid_columns_1'] )    ? intval( wp_unslash( $_POST['cgrid_columns_1'] ) )    : 1;
 	$cgrid_height_1     = isset( $_POST['cgrid_height_1'] )     ? intval( wp_unslash( $_POST['cgrid_height_1'] ) )     : 0;
@@ -864,6 +905,7 @@ function cgrid_save_fields_meta_boxes( $post_id ) {
 	// Checkboxes → '1' / '0'
 	$cgrid_full_width   = isset( $_POST['cgrid_full_width'] )   ? '1' : '0';
 	$cgrid_query_string = isset( $_POST['cgrid_query_string'] ) ? '1' : '0';
+	$cgrid_load_more_scroll = isset( $_POST['cgrid_load_more_scroll'] ) ? '1' : '0';
 
 	// -----------------------------
 	// Persist _cgrid_options
@@ -883,6 +925,10 @@ function cgrid_save_fields_meta_boxes( $post_id ) {
 		'cgrid_full_width'   => $cgrid_full_width,
 		'cgrid_query_string' => $cgrid_query_string,
 		'cgrid_max_filter'   => (string) $cgrid_max_filter,
+		'cgrid_load_more'        => (string) $cgrid_load_more,
+		'cgrid_load_more_step'   => (string) $cgrid_load_more_step,
+		'cgrid_load_more_scroll' => $cgrid_load_more_scroll,
+		'cgrid_load_more_label'  => $cgrid_load_more_label,
 
 		'cgrid_columns_1'    => (string) $cgrid_columns_1,
 		'cgrid_height_1'     => (string) $cgrid_height_1,

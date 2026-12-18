@@ -31,3 +31,28 @@
 .cinza-grid-item.filter-limit {
 	display: none !important;
 }
+/* Load more: items after the first ones start hidden until the grid is set up */
+.cinza-grid-item.cinza-grid-later {
+	display: none;
+}
+
+.cinza-grid-load-more {
+	text-align: center;
+	margin-top: 20px;
+}
+
+.cinza-grid-load-more-button[hidden] {
+	display: none;
+}
+
+.cinza-grid-load-more .cinza-grid-status {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
