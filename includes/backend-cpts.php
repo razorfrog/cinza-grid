@@ -268,15 +268,17 @@ function cgrid_meta_box_options( $post ) {
 							}
 							echo '</select>';
 					}?>
+					<p class="description"><?php esc_html_e( 'Which kind of content the grid shows.', 'cinza-grid' ); ?></p>
 
 								</td>
 						</tr>
 			<tr>
 							<td class="cgrid-options col-1">
-										<label for="cgrid_order">Number of items</label>
+										<label for="cgrid_num">Number of items</label>
 				</td>
 				<td class="cgrid-options col-2">
 					<input type="number" name="cgrid_num" id="cgrid_num" value="<?php echo esc_attr($temp_num); ?>" />
+					<p class="description"><?php esc_html_e( 'How many posts to show. -1 shows all of them.', 'cinza-grid' ); ?></p>
 								</td>
 						</tr>
 			<tr>
@@ -290,10 +292,12 @@ function cgrid_meta_box_options( $post ) {
 						<option value="menu_order" <?php if(isset($temp_orderby) && ($temp_orderby == 'menu_order'))  echo 'selected="selected"'; ?>>Menu order</option>
 						<option value="modified" <?php if(isset($temp_orderby) && ($temp_orderby == 'modified'))  echo 'selected="selected"'; ?>>Modified</option>
 						<option value="title" <?php if(isset($temp_orderby) && ($temp_orderby == 'title'))  echo 'selected="selected"'; ?>>Title</option>
-						<option value="meta_value" <?php if(isset($temp_orderby) && ($temp_orderby == 'meta_value'))  echo 'selected="selected"'; ?>>Meta Field</option>
+						<option value="meta_value" <?php if(isset($temp_orderby) && ($temp_orderby == 'meta_value'))  echo 'selected="selected"'; ?>>Meta Field (text)</option>
+						<option value="meta_value_num" <?php if(isset($temp_orderby) && ($temp_orderby == 'meta_value_num'))  echo 'selected="selected"'; ?>>Meta Field (number)</option>
 						<option value="rand" <?php if(isset($temp_orderby) && ($temp_orderby == 'rand'))  echo 'selected="selected"'; ?>>Random</option>
 					</select>
 					<input type="text" name="cgrid_orderby_meta" id="cgrid_orderby_meta" placeholder="field_name" value="<?php echo esc_attr($temp_orderby_meta); ?>" class="meta-disabled" disabled />
+					<p class="description"><?php esc_html_e( 'With a Meta Field option, enter the custom field\'s name in the box. Pick (number) for prices, years and other numbers, so 9 comes before 10.', 'cinza-grid' ); ?></p>
 								</td>
 						</tr>
 			<tr>
@@ -305,22 +309,25 @@ function cgrid_meta_box_options( $post ) {
 						<option value="ASC" <?php if(isset($temp_order) && ($temp_order == 'ASC'))  echo 'selected="selected"'; ?>>ASC</option>
 						<option value="DESC" <?php if(isset($temp_order) && ($temp_order == 'DESC'))  echo 'selected="selected"'; ?>>DESC</option>
 					</select>
+					<p class="description"><?php esc_html_e( 'ASC: oldest first, A to Z, lowest first. DESC: newest first, Z to A, highest first.', 'cinza-grid' ); ?></p>
 								</td>
 						</tr>
 			<tr>
 							<td class="cgrid-options col-1">
-										<label for="cgrid_order">Taxonomy</label>
+										<label for="cgrid_tax">Taxonomy</label>
 				</td>
 				<td class="cgrid-options col-2">
 					<input type="text" name="cgrid_tax" id="cgrid_tax" placeholder="taxonomy_name" value="<?php echo esc_attr($temp_tax); ?>" />
+					<p class="description"><?php esc_html_e( 'Optional. To show only some posts, enter a taxonomy name such as category, post_tag or a custom one.', 'cinza-grid' ); ?></p>
 								</td>
 						</tr>
 			<tr>
 							<td class="cgrid-options col-1">
-										<label for="cgrid_order">Taxonomy terms</label>
+										<label for="cgrid_tax_terms">Taxonomy terms</label>
 				</td>
 				<td class="cgrid-options col-2">
 					<input type="text" name="cgrid_tax_terms" id="cgrid_tax_terms" placeholder="term_slug1, term_slug2, term_slug3" value="<?php echo esc_attr($temp_tax_terms); ?>" />
+					<p class="description"><?php esc_html_e( 'The term slugs (not names), separated by commas. Posts in any of these terms are shown.', 'cinza-grid' ); ?></p>
 								</td>
 						</tr>
 		</tbody>
@@ -344,6 +351,7 @@ function cgrid_meta_box_options( $post ) {
 						<option value="fitRows" <?php if(isset($temp_layout) && ($temp_layout == 'fitRows'))  echo 'selected="selected"'; ?>>FitRows</option>
 						<option value="masonry" <?php if(isset($temp_layout) && ($temp_layout == 'masonry'))  echo 'selected="selected"'; ?>>Masonry</option>
 					</select>
+					<p class="description"><?php esc_html_e( 'FitRows: items in level rows, best for cards of about the same height. Masonry: items stacked in columns with no gaps, best for items of different heights.', 'cinza-grid' ); ?></p>
 								</td>
 						</tr>
 			<tr>
@@ -351,7 +359,7 @@ function cgrid_meta_box_options( $post ) {
 					Full width
 				</td>
 				<td class="cgrid-options col-2">
-					<input type="checkbox" name="cgrid_full_width" id="cgrid_full_width" class="widefat cgrid-full_width" value="1" <?php checked('1', $temp_full_width); ?> /> <label for="cgrid_full_width">Enabling this option will force full width with CSS.</label>
+					<input type="checkbox" name="cgrid_full_width" id="cgrid_full_width" class="widefat cgrid-full_width" value="1" <?php checked('1', $temp_full_width); ?> /> <label for="cgrid_full_width">Make the grid as wide as the browser window, even inside a narrower page column.</label>
 				</td>
 			</tr>
 			<tr class="tr-separator">
@@ -411,8 +419,10 @@ function cgrid_meta_box_options( $post ) {
 				<td class="cgrid-options" colspan="4">
 					<p><strong>Instructions:</strong></p>
 					<ul>
+						<li>Each breakpoint applies from its min-width up, until the next one takes over. Breakpoint 1 always starts at 1px (phones).</li>
 						<li>Breakpoints must be in ascending order.</li>
-						<li>Disable <em>Items min-height</em> by setting the value to zero.</li>
+						<li><em>Number of columns</em> is how many items fit side by side at that width. <em>Items spacing</em> is the gap between items.</li>
+						<li><em>Items min-height</em> lines up short items with tall ones. Set it to zero to turn it off.</li>
 					</ul>
 				</td>
 						</tr>
@@ -430,7 +440,7 @@ function cgrid_meta_box_options( $post ) {
 		<tbody>
 			<tr>
 				<td class="cgrid-options col-1" colspan="2">
-					<p><strong>Enter the CSS class of each element of which the content will be used for sorting.</strong></p>
+					<p><strong>Enter the CSS class of each element whose content will be used for sorting.</strong></p>
 					<p>Format: <code>class / label</code> (one per line)</p>
 					<textarea type="text" class="widefat cgrid-content" name="cgrid_sorting"><?php echo esc_html($temp_sorting); ?></textarea>
 				</td>
@@ -441,6 +451,8 @@ function cgrid_meta_box_options( $post ) {
 					<ul>
 						<li>The sorting function sorts the grid based on the content of the element with the CSS class you choose.</li>
 						<li>Example: If you have this in your skin: <code>&lt;div class=&quot;element-color&quot;&gt;%meta('color')%&lt;/div&gt;</code>, you would sort like this: <code>element-color / Color</code>.</li>
+						<li>A "Default" button that puts the grid back in its first order is added automatically.</li>
+						<li>Numbers (prices, years, counts) sort as numbers, so 9 comes before 10. Text sorts A to Z, ignoring capitals.</li>
 						<li>To change the default button label, use the word 'default' where you would normally put the CSS class name, like this: <code>default / Custom Button Label</code>.</li>
 					</ul>
 				</td>
@@ -459,17 +471,17 @@ function cgrid_meta_box_options( $post ) {
 		<tbody>
 			<tr>
 				<td class="cgrid-options col-1" colspan="2">
-					<p><strong>Enter the code and buttons of each element that will be used for filtering.</strong></p>
-					<p>Format: <code>meta / "All" button / buttons separated by comma</code> (one per line)</p>
+					<p><strong>Enter the tag and buttons for each group of filter buttons.</strong></p>
+					<p>Format: <code>meta / "All" button / buttons separated by commas</code> (one per line)</p>
 					<textarea type="text" class="widefat cgrid-content" name="cgrid_filters"><?php echo esc_html($temp_filters); ?></textarea>
 				</td>
 						</tr>
 			<tr>
 				<td class="cgrid-options col-1">
-					Query string
+					Filter links
 				</td>
 				<td class="cgrid-options col-2">
-					<input type="checkbox" name="cgrid_query_string" id="cgrid_query_string" class="widefat cgrid-query-string" value="1" <?php checked('1', $temp_query_string); ?> /> <label for="cgrid_query_string">Enable query string update in real time when clicking on filter buttons.</label>
+					<input type="checkbox" name="cgrid_query_string" id="cgrid_query_string" class="widefat cgrid-query-string" value="1" <?php checked('1', $temp_query_string); ?> /> <label for="cgrid_query_string">Let the page address hold the filter: clicking a filter updates it (#filter=.blue), and links with #filter= open the grid already filtered. Turn this on if you link to filtered views.</label>
 				</td>
 			</tr>
 			<tr>
@@ -477,8 +489,7 @@ function cgrid_meta_box_options( $post ) {
 					<label for="cgrid_max_filter">Limit items on filter</label>
 				</td>
 				<td class="cgrid-options col-2">
-					<input type="number" name="cgrid_max_filter" id="cgrid_max_filter" value="<?php echo esc_attr($temp_max_filter); ?>" /> <label for="cgrid_max_filter" style="margin-left: 15px;">WARNING: Multiple filters might cause the grid animation to glitch.</label>
-				</td>
+					<input type="number" name="cgrid_max_filter" id="cgrid_max_filter" value="<?php echo esc_attr($temp_max_filter); ?>" /> <label for="cgrid_max_filter" style="margin-left: 15px;">The most items to show while a filter is on. -1 shows all. With several filter groups, the grid can jump while it animates.</label>
 				</td>
 			</tr>
 			<tr class="tr-separator">
@@ -491,6 +502,9 @@ function cgrid_meta_box_options( $post ) {
 						<li>Filters only work with <code>%meta('field_name')%</code> and <code>%tax('taxonomy_name')%</code>.</li>
 						<li>To filter by the 'color' meta field, with the default button called "All Colors" and filters for the colors Blue, Red and Yellow, you should enter the following in the Filter textarea:</li>
 						<li><code>%meta('color')% / All Colors / Blue, Red, Yellow</code></li>
+						<li>Each button shows the items whose term name, term slug or field value matches its label. Capitals, spaces and punctuation don't matter.</li>
+						<li>With more than one line, the groups combine: "Blue" in a color group and "Events" in a category group together show only blue events.</li>
+						<li>With <em>Filter links</em> on, links like <code>/your-page/#filter=.blue</code> open the grid already filtered.</li>
 					</ul>
 				</td>
 						</tr>
@@ -501,7 +515,7 @@ function cgrid_meta_box_options( $post ) {
 		sortByMetaField();
 		function sortByMetaField(sender) {
 			let val = document.getElementById("cgrid_orderby").value;
-			if (val == "meta_value") {
+			if (val == "meta_value" || val == "meta_value_num") {
 				jQuery("#cgrid_orderby_meta").removeClass("meta-disabled");
 				jQuery("#cgrid_orderby_meta").prop( "disabled", false );
 			} else {
@@ -557,6 +571,10 @@ function cgrid_meta_box_skin() {
 							<td><em>Returns post URL</em></td>
 						</tr>
 						<tr>
+							<td><code>%slug%</code></td>
+							<td><em>Returns post slug, handy as a CSS class</em></td>
+						</tr>
+						<tr>
 							<td><code>%img%</code></td>
 							<td><em>Returns post featured image in full size</em></td>
 						</tr>
@@ -574,7 +592,7 @@ function cgrid_meta_box_skin() {
 						</tr>
 						<tr>
 							<td><code>%content%</code></td>
-							<td><em>Returns post content</em></td>
+							<td><em>Returns post content (shortcodes in it are not run)</em></td>
 						</tr>
 						<tr>
 							<td><code>%excerpt%</code></td>
@@ -640,9 +658,15 @@ function cgrid_meta_box_shortcode( $post ) {
 
 function cgrid_meta_box_doc( $post ) {
 	?>
-	<a href="<?php echo esc_url( 'https://isotope.metafizzy.co/options.html' ); ?>" target="_blank" rel="noopener noreferrer" class="preview button">
-		<?php esc_html_e( 'Metafizzy Isotope doc', 'cinza-grid' ); ?>
-	</a>
+	<p><?php esc_html_e( 'Every setting is explained, with template and CSS examples, on the plugin page.', 'cinza-grid' ); ?></p>
+	<p>
+		<a href="<?php echo esc_url( 'https://wordpress.org/plugins/cinza-grid/' ); ?>" target="_blank" rel="noopener noreferrer" class="preview button button-primary">
+			<?php esc_html_e( 'Cinza Grid guide', 'cinza-grid' ); ?>
+		</a>
+		<a href="<?php echo esc_url( 'https://isotope.metafizzy.co/options.html' ); ?>" target="_blank" rel="noopener noreferrer" class="preview button">
+			<?php esc_html_e( 'Isotope docs', 'cinza-grid' ); ?>
+		</a>
+	</p>
 	<?php
 }
 
