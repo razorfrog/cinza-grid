@@ -210,6 +210,7 @@ Newest first. Dates are YYYY-MM-DD.
 = 2.3.1 (2026-12-21) =
 Fixed
 * Grids stopped working on block themes (like Twenty Twenty-Five) in 2.2.0 and 2.3.0: items stacked one per row, and filters, sorting and Load more did nothing. The theme reformatted the script the plugin printed with each grid, which broke it. The grid code now loads from the plugin's own JavaScript file instead.
+* A grid added to the page after it loads (by AJAX or in a popup) can be started with window.cinzaGridInit().
 
 = 2.3.0 (2026-12-18) =
 Added

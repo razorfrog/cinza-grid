@@ -120,11 +120,9 @@
 			});
 			if ( curSort !== 'original-order' ) {
 				matching = matching.slice().sort( function( a, b ) {
+					// Same test as Isotope's own sort, so both agree when a column mixes numbers and text.
 					var x = a.sortData[ curSort ], y = b.sortData[ curSort ];
-					if ( x === y ) {
-						return 0;
-					}
-					return x > y ? 1 : -1;
+					return x > y ? 1 : ( x < y ? -1 : 0 );
 				});
 			}
 			var limit = loadMore > 0 ? shown : matching.length;
@@ -309,4 +307,8 @@
 	// optimization plugin moved the file higher up the page.
 	initAll();
 	$( initAll );
+
+	// For grids added to the page later (loaded by AJAX, in a popup): call
+	// window.cinzaGridInit() after inserting the grid's HTML.
+	window.cinzaGridInit = initAll;
 }( jQuery ) );
