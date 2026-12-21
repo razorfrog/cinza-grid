@@ -4,7 +4,7 @@
  * Plugin Name:       Cinza Grid
  * Plugin URI:        https://razorfrog.com/cinza-grid/
  * Description:       A minimal grid plugin.
- * Version:           2.3.0
+ * Version:           2.3.1
  * Requires at least: 5.2
  * Requires PHP:      7.2
  * Author:            Razorfrog Web Design
@@ -16,7 +16,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'CGRID_VERSION', '2.3.0' );
+define( 'CGRID_VERSION', '2.3.1' );
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Register scrips for frontend
@@ -34,7 +34,8 @@ function cgrid_scripts_frontend_init( $hook ) {
 
     // JS
     wp_register_script('isotope', plugins_url('/assets/js/isotope.pkgd.min.js', __FILE__), array('jquery'), '2.2.2', false);
-    wp_enqueue_script('cgrid-frontend', plugins_url('/assets/js/frontend-script.js', __FILE__), array('jquery'), CGRID_VERSION, false);
+    // Loaded only on pages with a grid (the shortcode enqueues it), in the footer after the grids.
+    wp_register_script('cgrid-frontend', plugins_url('/assets/js/frontend-script.js', __FILE__), array('jquery', 'isotope'), CGRID_VERSION, true);
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

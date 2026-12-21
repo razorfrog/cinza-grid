@@ -4,7 +4,7 @@ Tags: grid, post grid, display post, metafizzy, isotope
 Requires at least: 5.2
 Tested up to: 7.2
 Requires PHP: 7.2
-Stable tag: 2.3.0
+Stable tag: 2.3.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -206,6 +206,11 @@ Ask in the <a href="https://wordpress.org/support/plugin/cinza-grid/" target="_b
 == Changelog ==
 
 Newest first. Dates are YYYY-MM-DD.
+
+= 2.3.1 (2026-12-21) =
+Fixed
+* Grids stopped working on block themes (like Twenty Twenty-Five) in 2.2.0 and 2.3.0: items stacked one per row, and filters, sorting and Load more did nothing. The theme reformatted the script the plugin printed with each grid, which broke it. The grid code now loads from the plugin's own JavaScript file instead.
+* A grid added to the page after it loads (by AJAX or in a popup) can be started with window.cinzaGridInit().
 
 = 2.3.0 (2026-12-18) =
 Added
@@ -485,6 +490,9 @@ Added
 First beta release.
 
 == Upgrade Notice ==
+
+= 2.3.1 =
+Fixes grids on block themes, where 2.2.0 and 2.3.0 showed one item per row and filters, sorting and Load more did nothing.
 
 = 2.3.0 =
 Adds Load more and infinite scroll. Grids look the same until you set Load more.
