@@ -4,7 +4,7 @@ Tags: grid, post grid, display post, metafizzy, isotope
 Requires at least: 5.2
 Tested up to: 7.2
 Requires PHP: 7.2
-Stable tag: 2.3.1
+Stable tag: 2.3.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -206,6 +206,15 @@ Ask in the <a href="https://wordpress.org/support/plugin/cinza-grid/" target="_b
 == Changelog ==
 
 Newest first. Dates are YYYY-MM-DD.
+
+= 2.3.2 (2026-12-23) =
+Security
+* Template tag values are now escaped for the place they are used in (text, an attribute, a link or an onclick), and a value is never searched for more tags or shortcodes.
+* %content% is left empty for a password protected post until the visitor has entered its password.
+
+Changed
+* A link built from a custom field with an unusual scheme (anything WordPress does not allow, such as javascript:) becomes #.
+* A shortcode typed into a post title or custom field is shown as text instead of being run.
 
 = 2.3.1 (2026-12-21) =
 Fixed
