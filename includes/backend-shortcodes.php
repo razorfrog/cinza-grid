@@ -348,6 +348,9 @@ function cgrid_skin_tag_value( $match, $post, $context = 'text' ) {
 		case 'imgurl':
 			return array( 'text', esc_url( get_the_post_thumbnail_url( $post->ID, 'full' ) ) );
 		case 'content':
+			if ( post_password_required( $post ) ) {
+				return array( 'html', '' ); // Empty until the visitor enters the post's password.
+			}
 			return array( 'html', wp_kses_post( wpautop( get_post_field( 'post_content', $post->ID ) ) ) );
 		case 'excerpt':
 			return array( 'text', esc_html( get_the_excerpt( $post->ID ) ) );
