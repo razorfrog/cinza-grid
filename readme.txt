@@ -500,6 +500,9 @@ First beta release.
 
 == Upgrade Notice ==
 
+= 2.3.2 =
+Security release. Template tag values are escaped for where they are used, and password protected posts no longer show their content in a grid. Please update.
+
 = 2.3.1 =
 Fixes grids on block themes, where 2.2.0 and 2.3.0 showed one item per row and filters, sorting and Load more did nothing.
 
