@@ -24,6 +24,423 @@ function cgrid_skin_tag_pattern( $name ) {
 	return '/%' . preg_quote( $name, '/' ) . '\\(' . $quote . '(.+?)' . $quote . '\\)%/';
 }
 
+/**
+ * Regex for any template tag: %title%, %meta('field')% or %[shortcode]%.
+ *
+ * Groups: 1 simple tag, 2 tag with an argument, 3 its argument, 4 shortcode
+ * name, 5 shortcode parameters. Shortcode parameters may hold whole HTML tags
+ * but not part of one, so a shortcode can't hide where an HTML tag starts.
+ *
+ * @return string Regex without delimiters.
+ */
+function cgrid_skin_any_tag_pattern() {
+	$quote = "(?:'|&apos;|&#0*39;|&#[xX]0*27;)";
+	return '%(?:(title|url|slug|date|img|imgurl|content|excerpt)%'
+		. '|(date|meta|tax|taxsep|taxurl|img|imgurl)\\(' . $quote . '(.+?)' . $quote . '\\)%'
+		. '|\\[([^\\s\\]<>]+)((?:[^\\]<]++|<[^\\]<>]*+>)*+)\\]%)';
+}
+
+/**
+ * Split a grid item template into fixed HTML and tags, noting where each tag sits.
+ *
+ * Reads the template the way a browser does, so each tag's value can be
+ * escaped for its place. Only the template is read: values are added later by
+ * cgrid_render_skin() and never searched for more tags.
+ *
+ * Each part is one of:
+ *  - a string: HTML to print as it is
+ *  - array( 'match' => regex groups, 'context' => ..., 'attr' => ... )
+ *  - array( 'value' => parts, 'is_url' => bool, 'unquoted' => bool ): a whole
+ *    attribute value, when it needs a check once it is filled in
+ *
+ * Contexts: text (between HTML tags), raw (script, style, textarea, title),
+ * comment, name and name_part (an HTML tag's name, or more of it), tag (inside
+ * an HTML tag but not in a value), quoted and unquoted (attribute values).
+ *
+ * @param string $skin Grid item template.
+ * @return array
+ */
+function cgrid_parse_skin( $skin ) {
+	$pattern     = '/' . cgrid_skin_any_tag_pattern() . '/A';
+	$url_attrs   = array_merge( wp_kses_uri_attributes(), array( 'xlink:href' ) );
+	$parts       = array();
+	$html        = '';
+	$context     = 'text';
+	$attr        = '';     // Name of the current attribute.
+	$attr_ended  = false;  // Whitespace was found after the attribute name.
+	$quote       = '';
+	$value_start = 0;      // Index in $parts of the current attribute value.
+	$raw_element = '';     // Element whose content is raw text, like script.
+	$comment_end = '';
+	$length      = strlen( $skin );
+	$i           = 0;
+
+	// Group the parts of a finished attribute value that needs a check later.
+	$end_value = function() use ( &$parts, &$html, &$attr, &$value_start, &$context, $url_attrs ) {
+		if ( '' !== $html ) {
+			$parts[] = $html;
+			$html    = '';
+		}
+		// A name can start with a template tag whose value is empty, like %meta('x')%href.
+		$attr     = strtolower( substr( $attr, (int) strrpos( '%' . $attr, '%' ) ) );
+		$value    = array_slice( $parts, $value_start );
+		$is_url   = in_array( $attr, $url_attrs, true );
+		$unquoted = 'unquoted' === $context;
+		if ( ( $is_url || $unquoted ) && array_filter( $value, 'is_array' ) ) {
+			$group = array(
+				'value'    => $value,
+				'is_url'   => $is_url,
+				'unquoted' => $unquoted,
+			);
+			array_splice( $parts, $value_start, count( $value ), array( $group ) );
+		}
+		$attr = '';
+	};
+
+	while ( $i < $length ) {
+		$char = $skin[ $i ];
+
+		// The start of an attribute value.
+		if ( 'value' === $context && false === strpos( " \t\n\r\f>", $char ) ) {
+			if ( '' !== $html ) {
+				$parts[] = $html;
+				$html    = '';
+			}
+			if ( '"' === $char || "'" === $char ) {
+				$parts[]     = $char;
+				$value_start = count( $parts );
+				$quote       = $char;
+				$context     = 'quoted';
+				$i++;
+				continue;
+			}
+			$value_start = count( $parts );
+			$context     = 'unquoted';
+		}
+
+		// A template tag.
+		if ( '%' === $char && preg_match( $pattern, $skin, $match, 0, $i ) ) {
+			if ( 'text' === $context && ( '<' === substr( $html, -1 ) || '</' === substr( $html, -2 ) ) ) {
+				$context     = 'name'; // Like <%meta('element')% class="...">.
+				$attr        = '';
+				$raw_element = '';
+			}
+			if ( '' !== $html ) {
+				$parts[] = $html;
+				$html    = '';
+			}
+			$parts[] = array(
+				'match'   => $match,
+				'context' => $context,
+				'attr'    => strtolower( substr( $attr, (int) strrpos( '%' . $attr, '%' ) ) ),
+			);
+			if ( 'name' === $context ) {
+				$context = 'name_part'; // The name goes on until a space, / or >.
+			} elseif ( 'tag' === $context ) {
+				$attr       = $attr_ended ? '%' : $attr . '%';
+				$attr_ended = false;
+			}
+			$i += strlen( $match[0] );
+			continue;
+		}
+
+		switch ( $context ) {
+			case 'text':
+				if ( '<' !== $char ) {
+					break;
+				}
+				if ( preg_match( '/<!--(-?>)?/A', $skin, $match, 0, $i ) ) {
+					$html .= $match[0];
+					$i    += strlen( $match[0] );
+					if ( ! isset( $match[1] ) ) {
+						$context     = 'comment';
+						$comment_end = '/--!?>/A';
+					}
+					continue 2;
+				}
+				if ( preg_match( '/<(\/?)([a-z][^\s\/>%]*)/Ai', $skin, $match, 0, $i ) ) {
+					$html       .= $match[0];
+					$i          += strlen( $match[0] );
+					$context     = ( $i < $length && '%' === $skin[ $i ] ) ? 'name_part' : 'tag'; // Like <h%meta('level')%>.
+					$attr        = '';
+					$raw_element = ( '' === $match[1] && in_array( strtolower( $match[2] ), array( 'script', 'style', 'textarea', 'title' ), true ) ) ? $match[2] : '';
+					continue 2;
+				}
+				if ( preg_match( '/<[!?]|<\/[^%]/A', $skin, $match, 0, $i ) ) {
+					$context     = 'comment';
+					$comment_end = '/>/A';
+					$html       .= $char;
+					$i++;
+					continue 2;
+				}
+				break;
+
+			case 'raw':
+				if ( '<' === $char && preg_match( '/<\/' . $raw_element . '[\s\/>]/Ai', $skin, $match, 0, $i ) ) {
+					$context = 'text';
+					continue 2;
+				}
+				break;
+
+			case 'comment':
+				if ( preg_match( $comment_end, $skin, $match, 0, $i ) ) {
+					$html   .= $match[0];
+					$i      += strlen( $match[0] );
+					$context = 'text';
+					continue 2;
+				}
+				break;
+
+			case 'name_part':
+				if ( false !== strpos( " \t\n\r\f/>", $char ) ) {
+					$context = 'tag';
+					continue 2;
+				}
+				break;
+
+			case 'tag':
+			case 'value':
+				if ( '>' === $char ) {
+					$context = '' !== $raw_element ? 'raw' : 'text';
+					$attr    = '';
+				} elseif ( 'value' === $context ) {
+					break; // Whitespace before the value.
+				} elseif ( '=' === $char && '' !== $attr ) {
+					$context = 'value';
+				} elseif ( '/' === $char ) {
+					$attr = '';
+				} elseif ( false !== strpos( " \t\n\r\f", $char ) ) {
+					$attr_ended = true;
+				} else {
+					$attr       = $attr_ended ? $char : $attr . $char;
+					$attr_ended = false;
+				}
+				break;
+
+			case 'quoted':
+				if ( $quote === $char ) {
+					$end_value();
+					$context    = 'tag';
+					$attr_ended = false;
+				}
+				break;
+
+			case 'unquoted':
+				if ( false !== strpos( " \t\n\r\f>", $char ) ) {
+					$end_value();
+					$context    = 'tag';
+					$attr_ended = false;
+					continue 2;
+				}
+				if ( '"' === $char || "'" === $char ) {
+					$html .= '"' === $char ? '&quot;' : '&#039;'; // Never the start of a quoted value.
+					$i++;
+					continue 2;
+				}
+				break;
+		}
+
+		$html .= $char;
+		$i++;
+	}
+
+	if ( 'quoted' === $context || 'unquoted' === $context ) {
+		$end_value();
+	}
+	if ( '' !== $html ) {
+		$parts[] = $html;
+	}
+
+	return $parts;
+}
+
+/**
+ * Fill in a parsed template for one post.
+ *
+ * @param array   $parts Parts from cgrid_parse_skin().
+ * @param WP_Post $post  Grid item.
+ * @return string
+ */
+function cgrid_render_skin( $parts, $post ) {
+	$output = '';
+	foreach ( $parts as $part ) {
+		if ( is_string( $part ) ) {
+			$output .= $part;
+		} elseif ( isset( $part['value'] ) ) {
+			$value = cgrid_render_skin( $part['value'], $post );
+			if ( $part['is_url'] ) {
+				$value = cgrid_skin_check_url( $part['value'], $value );
+			}
+			// An empty value without quotes would take the next attribute as its value.
+			$output .= ( $part['unquoted'] && '' === $value ) ? '""' : $value;
+		} else {
+			list( $type, $value ) = cgrid_skin_tag_value( $part['match'], $post, $part['context'] );
+			$output .= cgrid_skin_escape( $value, $type, $part['context'], $part['attr'] );
+		}
+	}
+	return $output;
+}
+
+/**
+ * The value of one template tag, safe to print between HTML tags.
+ *
+ * @param array   $match   Groups from cgrid_skin_any_tag_pattern().
+ * @param WP_Post $post    Grid item.
+ * @param string  $context Context from cgrid_parse_skin().
+ * @return array Type (text, html or shortcode) and value.
+ */
+function cgrid_skin_tag_value( $match, $post, $context = 'text' ) {
+
+	// %[shortcode]%
+	if ( isset( $match[4] ) ) {
+		// Decode quotes wp_kses encoded inside HTML attributes.
+		$params = preg_replace( '/&apos;|&#0*39;|&#[xX]0*27;/', "'", $match[5] );
+		// Tags in the parameters. Brackets are encoded so a value can't end the shortcode,
+		// and = where the shortcode prints attributes, so a value can't add one.
+		$search  = 'tag' === $context ? array( '[', ']', '=' ) : array( '[', ']' );
+		$replace = 'tag' === $context ? array( '&#91;', '&#93;', '&#61;' ) : array( '&#91;', '&#93;' );
+		$params  = preg_replace_callback( '/' . cgrid_skin_any_tag_pattern() . '/', function( $param_match ) use ( $post, $search, $replace ) {
+			list( , $value ) = cgrid_skin_tag_value( $param_match, $post );
+			return str_replace( $search, $replace, esc_attr( $value ) );
+		}, $params );
+		return array( 'shortcode', do_shortcode( "[{$match[4]}{$params} id='{$post->ID}']" ) ); // Add the post ID to the shortcode parameters
+	}
+
+	// %name('argument')%
+	if ( isset( $match[2] ) && '' !== $match[2] ) {
+		$argument = $match[3];
+		switch ( $match[2] ) {
+			case 'date':
+				return array( 'text', esc_html( get_the_date( $argument, $post->ID ) ) );
+			case 'meta':
+				return array( 'text', esc_html( get_post_meta( $post->ID, $argument, true ) ) );
+			case 'img':
+				return array( 'html', get_the_post_thumbnail( $post->ID, $argument ) );
+			case 'imgurl':
+				return array( 'text', esc_url( get_the_post_thumbnail_url( $post->ID, $argument ) ) );
+		}
+
+		// tax, taxsep and taxurl
+		$term_list = get_the_terms( $post->ID, $argument );
+		if ( ! $term_list || is_wp_error( $term_list ) ) {
+			return array( 'text', 'Invalid taxonomy.' );
+		}
+		$terms_array = array();
+		foreach ( $term_list as $term ) {
+			$name          = esc_html( $term->name );
+			$terms_array[] = 'taxurl' === $match[2] ? '<a href="' . esc_url( get_term_link( $term->slug, $argument ) ) . '">' . $name . '</a>' : $name;
+		}
+		return array( 'taxurl' === $match[2] ? 'html' : 'text', join( 'tax' === $match[2] ? ' ' : ', ', $terms_array ) );
+	}
+
+	// %name%
+	switch ( $match[1] ) {
+		case 'title':
+			return array( 'text', esc_html( get_the_title( $post->ID ) ) );
+		case 'url':
+			return array( 'text', esc_url( get_permalink( $post->ID ) ) );
+		case 'slug':
+			return array( 'text', sanitize_title( $post->post_name ) );
+		case 'date':
+			return array( 'text', esc_html( get_the_date( 'F j, Y', $post->ID ) ) );
+		case 'img':
+			return array( 'html', get_the_post_thumbnail( $post->ID, 'full' ) );
+		case 'imgurl':
+			return array( 'text', esc_url( get_the_post_thumbnail_url( $post->ID, 'full' ) ) );
+		case 'content':
+			if ( post_password_required( $post ) ) {
+				return array( 'html', '' ); // Empty until the visitor enters the post's password.
+			}
+			return array( 'html', wp_kses_post( wpautop( get_post_field( 'post_content', $post->ID ) ) ) );
+		case 'excerpt':
+			return array( 'text', esc_html( get_the_excerpt( $post->ID ) ) );
+	}
+	return array( 'text', '' );
+}
+
+/**
+ * Escape a tag's value for the place it has in the template.
+ *
+ * esc_attr() doesn't encode entities twice, so values that are already
+ * escaped come out unchanged.
+ *
+ * @param string $value   Value from cgrid_skin_tag_value().
+ * @param string $type    text, html or shortcode.
+ * @param string $context Context from cgrid_parse_skin().
+ * @param string $attr    Attribute name in lowercase, if any.
+ * @return string
+ */
+function cgrid_skin_escape( $value, $type, $context, $attr ) {
+	switch ( $context ) {
+		case 'text':
+			return $value;
+
+		case 'raw':
+			return 'html' === $type ? esc_attr( $value ) : $value;
+
+		case 'comment':
+			return ' ' . str_replace( '-', '_', esc_attr( $value ) ) . ' '; // Can't end the comment.
+
+		case 'name':
+			$allowed = wp_kses_allowed_html( 'post' );
+			return isset( $allowed[ strtolower( $value ) ] ) && 'textarea' !== strtolower( $value ) ? $value : 'span';
+
+		case 'name_part':
+			return preg_replace( '/[^A-Za-z0-9-]/', '', $value );
+
+		case 'tag':
+			// A shortcode may print whole attributes. A post's value may not.
+			return 'shortcode' === $type ? $value : str_replace( '=', '', esc_attr( $value ) );
+	}
+
+	// Event handlers, like onclick="show('%title%')": also escape for a JavaScript string.
+	if ( 'shortcode' !== $type && 0 === strpos( $attr, 'on' ) ) {
+		$value = html_entity_decode( $value, ENT_QUOTES, 'UTF-8' );
+		$value = substr( wp_json_encode( $value, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ), 1, -1 );
+	}
+
+	$value = esc_attr( $value );
+
+	if ( 'unquoted' === $context ) {
+		$value = strtr( $value, array(
+			' '  => '&#32;',
+			"\t" => '&#9;',
+			"\n" => '&#10;',
+			"\r" => '&#13;',
+			"\f" => '&#12;',
+			'='  => '&#61;',
+			'`'  => '&#96;',
+		) );
+	}
+
+	return $value;
+}
+
+/**
+ * Block unsafe schemes, like javascript:, that a post's value brings into a
+ * link or source attribute. A scheme typed in the template itself is kept.
+ *
+ * @param array  $parts Parts of the attribute's value.
+ * @param string $value The value, filled in and escaped.
+ * @return string The value, or '#' when its scheme isn't allowed.
+ */
+function cgrid_skin_check_url( $parts, $value ) {
+	$start = is_string( $parts[0] ) ? html_entity_decode( $parts[0], ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : '';
+	if ( preg_match( '/[:\/?#]/', $start ) ) {
+		return $value;
+	}
+
+	// Browsers ignore control characters and spaces around a scheme.
+	$plain = preg_replace( '/[\x00-\x20]+/', '', html_entity_decode( $value, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+	if ( preg_match( '/^([a-z][a-z0-9+.\-]*):/i', $plain, $match )
+		&& ! in_array( strtolower( $match[1] ), wp_allowed_protocols(), true )
+		&& ! preg_match( '/^data:image\//i', $plain ) ) {
+		return '#';
+	}
+
+	return $value;
+}
+
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Grid shortcode
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -276,130 +693,19 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 	if ( !empty( $posts ) ){
 		$debug = "";
 
+		$skin_parts = cgrid_parse_skin( isset($cgrid_skin['cgrid_skin_content']) ? (string) $cgrid_skin['cgrid_skin_content'] : '' );
 		$item_index = 0;
 		foreach ( $posts as $post ) {
-			$grid_item = isset($cgrid_skin['cgrid_skin_content']) ? $cgrid_skin['cgrid_skin_content'] : '';
 			$filter_classes = "";
-
-			// Replace %date('l F j, Y')%
-			$pattern_date = cgrid_skin_tag_pattern( 'date' );
-			$grid_item = preg_replace_callback($pattern_date, function($matches) use ($post) {
-				$date_format = $matches[1];
-				return esc_html( get_the_date($date_format, $post->ID) );
-			}, $grid_item);
-
-			// Replace %meta('field_name')%
-			$pattern_meta = cgrid_skin_tag_pattern( 'meta' );
-
-			$grid_item = preg_replace_callback($pattern_meta, function($matches) use ($post) {
-				$meta_field = $matches[1];
-
-				return esc_html( get_post_meta($post->ID, $meta_field, true) );
-			}, $grid_item);
 
 			if (!empty($filters_temp)) {
 				foreach ($filter_lines as $filter_line) {
 					$filter_classes .= cgrid_filter_meta_replace($post, $filter_line);
 				}
-			}
-
-			// Replace %tax('taxonomy_name')%
-			$pattern_tax = cgrid_skin_tag_pattern( 'tax' );
-			$grid_item = preg_replace_callback($pattern_tax, function($matches) use ($post) {
-				$taxonomy_name = $matches[1];
-				$term_list = get_the_terms($post->ID, $taxonomy_name);
-				if ($term_list && !is_wp_error($term_list)) {
-					$terms_array = array_map(function($term) {
-						return esc_html($term->name);
-					}, $term_list);
-					return join(' ', $terms_array);
-				} else {
-					return "Invalid taxonomy.";
-				}
-			}, $grid_item);
-
-			if (!empty($filters_temp)) {
 				foreach ($filter_lines as $filter_line) {
 					$filter_classes .= cgrid_filter_tax_replace($post, $filter_line);
 				}
 			}
-
-			// Replace %taxsep('taxonomy_name')%
-			$pattern_taxsep = cgrid_skin_tag_pattern( 'taxsep' );
-			$grid_item = preg_replace_callback($pattern_taxsep, function($matches) use ($post) {
-				$taxonomy_name = $matches[1];
-				$term_list = get_the_terms($post->ID, $taxonomy_name);
-				if ($term_list && !is_wp_error($term_list)) {
-					$terms_array = array_map(function($term) {
-						return esc_html($term->name);
-					}, $term_list);
-					return join(', ', $terms_array);
-				} else {
-					return "Invalid taxonomy.";
-				}
-			}, $grid_item);
-
-			// Replace %taxurl('taxonomy_name')%
-			$pattern_taxurl = cgrid_skin_tag_pattern( 'taxurl' );
-			$grid_item = preg_replace_callback($pattern_taxurl, function($matches) use ($post) {
-				$taxonomy_name = $matches[1];
-				$term_list = get_the_terms($post->ID, $taxonomy_name);
-				if ($term_list && !is_wp_error($term_list)) {
-					$terms_array = array_map(function($term) use ($taxonomy_name) {
-						return '<a href="' . esc_url(get_term_link($term->slug, $taxonomy_name)) . '">' . esc_html($term->name) . '</a>';
-					}, $term_list);
-					return join(', ', $terms_array);
-				} else {
-					return "Invalid taxonomy.";
-				}
-			}, $grid_item);
-
-			// Replace %img('img_size')%
-			$pattern_imgsize = cgrid_skin_tag_pattern( 'img' );
-			$grid_item = preg_replace_callback($pattern_imgsize, function($matches) use ($post) {
-				$size = $matches[1];
-				return get_the_post_thumbnail($post->ID, $size);
-			}, $grid_item);
-
-			// Replace %imgurl('img_size')%
-			$pattern_imgurlsize = cgrid_skin_tag_pattern( 'imgurl' );
-			$grid_item = preg_replace_callback($pattern_imgurlsize, function($matches) use ($post) {
-				$size = $matches[1];
-				return esc_url( get_the_post_thumbnail_url($post->ID, $size) );
-			}, $grid_item);
-
-			// Replace PHP shortcode
-			preg_match_all('/%\[([^\s\]]+)([^\]]*)\]%/', $grid_item, $shortcode_matches);
-			foreach ($shortcode_matches[0] as $index => $shortcode_tag) {
-				$shortcode_name   = $shortcode_matches[1][$index];
-				// Decode quotes wp_kses encoded inside HTML attributes.
-				$shortcode_params = preg_replace( '/&apos;|&#0*39;|&#[xX]0*27;/', "'", $shortcode_matches[2][$index] );
-				$shortcode_output = do_shortcode("[$shortcode_name$shortcode_params id='{$post->ID}']"); // Add the post ID to the shortcode parameters
-				$grid_item = str_replace($shortcode_tag, $shortcode_output, $grid_item);
-			}
-
-			// Replace easy tags
-			$code1 = array(
-				'%title%',
-				'%url%',
-				'%slug%',
-				'%date%',
-				'%img%',
-				'%imgurl%',
-				'%content%',
-				'%excerpt%',
-			);
-
-			$code2 = array(
-				esc_html( get_the_title($post->ID) ),
-				esc_url( get_permalink($post->ID) ),
-				sanitize_title( $post->post_name ),
-				esc_html( get_the_date('F j, Y', $post->ID) ),
-				get_the_post_thumbnail($post->ID,'full'),
-				esc_url( get_the_post_thumbnail_url($post->ID,'full') ),
-				wp_kses_post( wpautop( get_post_field('post_content', $post->ID) ) ),
-				esc_html( get_the_excerpt($post->ID) ),
-			);
 
 			$characters = array("&amp;", "---", "/");
 			$encoded_classes = str_replace($characters, '-', strtolower($filter_classes));
@@ -414,7 +720,7 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 			}
 			$later_class = ( $cgrid_load_more > 0 && $item_index >= $cgrid_load_more ) ? ' cinza-grid-later' : '';
 			$item_index++;
-			$grid .= '<div class="cinza-grid-item cinza-grid-'. intval($post->ID) . esc_attr($encoded_classes) . $later_class .'">'. str_replace($code1, $code2, $grid_item) .'</div>';
+			$grid .= '<div class="cinza-grid-item cinza-grid-'. intval($post->ID) . esc_attr($encoded_classes) . $later_class .'">'. cgrid_render_skin( $skin_parts, $post ) .'</div>';
 		}
 	}
 	$grid .= '</div>';
