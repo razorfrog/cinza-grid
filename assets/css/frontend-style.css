@@ -13,6 +13,12 @@
 	background-color: #000;
 }
 
+/* White text on that black, unless the theme sets a color for its buttons: :where() makes this
+   weaker than any other rule (since 2.4.0). */
+:where(.cinza-grid-button-group .button:active, .cinza-grid-button-group .button.is-checked) {
+	color: #fff;
+}
+
 /* Grid */
 
 .cinza-grid:after {

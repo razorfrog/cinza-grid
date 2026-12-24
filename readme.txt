@@ -210,6 +210,7 @@ Newest first. Dates are YYYY-MM-DD.
 = 2.4.0 (unreleased) =
 Improved
 * The page no longer jumps while a grid loads. The items sit in rows right away, instead of in one long column until the script has run.
+* The selected filter button has readable text on themes that do not style buttons.
 * Photos with a width and height load only when they come near the window, after the first two rows. %img% adds both; photos added with %imgurl% load as before unless you add them. The new cgrid_eager_items filter changes how many items load their photos right away.
 * Sort and filter buttons tell screen readers which one is on, and each set of buttons has a name.
 * For visitors whose system is set to reduce motion, items change place at once instead of sliding.
