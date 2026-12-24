@@ -757,6 +757,9 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 /**
  * Add loading="lazy" to the images in a grid item that don't say how to load.
  *
+ * Only images with a width and a height: without them the browser can't keep their space free,
+ * and the page would jump as they load (%imgurl% in a skin's own <img> tag, usually).
+ *
  * @param string $html Grid item.
  * @return string
  */
@@ -765,6 +768,9 @@ function cgrid_lazy_images( $html ) {
 	$lazy = preg_replace_callback( '/<img\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>/i', function( $match ) {
 		$names = preg_replace( '/"[^"]*"|\'[^\']*\'/', '', $match[0] );
 		if ( preg_match( '/\s(loading|fetchpriority)\s*=/i', $names ) ) {
+			return $match[0];
+		}
+		if ( ! preg_match( '/\swidth\s*=/i', $names ) || ! preg_match( '/\sheight\s*=/i', $names ) ) {
 			return $match[0];
 		}
 		return '<img loading="lazy"' . substr( $match[0], 4 );
