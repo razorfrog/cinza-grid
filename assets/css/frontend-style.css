@@ -13,6 +13,12 @@
 	background-color: #000;
 }
 
+/* White text on that black, unless the theme sets a color for its buttons: :where() makes this
+   weaker than any other rule (since 2.4.0). */
+:where(.cinza-grid-button-group .button:active, .cinza-grid-button-group .button.is-checked) {
+	color: #fff;
+}
+
 /* Grid */
 
 .cinza-grid:after {
@@ -21,9 +27,22 @@
 	clear: both;
 }
 
+/* Until the script sets the grid up, keep the items in rows instead of one long column,
+   so the page doesn't jump (since 2.4.0). */
+.cinza-grid.cinza-grid-pending {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+}
+
+.cinza-grid.cinza-grid-pending > .cinza-grid-item {
+	flex: 0 0 auto;
+}
+
 /* Grid Item */
 			
 .cinza-grid-item {
+	box-sizing: border-box; /* the column widths count the padding (since 2.4.0) */
 	padding: 20px;
 	background: #f1f1f1;
 }

@@ -4,7 +4,7 @@ Tags: grid, post grid, display post, metafizzy, isotope
 Requires at least: 5.2
 Tested up to: 7.2
 Requires PHP: 7.2
-Stable tag: 2.3.2
+Stable tag: 2.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -206,6 +206,17 @@ Ask in the <a href="https://wordpress.org/support/plugin/cinza-grid/" target="_b
 == Changelog ==
 
 Newest first. Dates are YYYY-MM-DD.
+
+= 2.4.0 (unreleased) =
+Improved
+* The page no longer jumps while a grid loads. The items sit in rows right away, instead of in one long column until the script has run.
+* The selected filter button has readable text on themes that do not style buttons.
+* Photos with a width and height load only when they come near the window, after the first two rows. %img% adds both; photos added with %imgurl% load as before unless you add them. The new cgrid_eager_items filter changes how many items load their photos right away.
+* Sort and filter buttons tell screen readers which one is on, and each set of buttons has a name.
+* For visitors whose system is set to reduce motion, items change place at once instead of sliding.
+
+Fixed
+* On themes that don't use border-box sizing, items were 40px too wide: they stuck out of the page on phones, and fewer fit in a row than the columns setting asks for.
 
 = 2.3.2 (2026-12-23) =
 Security
@@ -499,6 +510,9 @@ Added
 First beta release.
 
 == Upgrade Notice ==
+
+= 2.4.0 =
+Grids no longer make the page jump while loading, photos further down load later, and filter buttons tell screen readers which one is on.
 
 = 2.3.2 =
 Security release. Template tag values are escaped for where they are used, and password protected posts no longer show their content in a grid. Please update.

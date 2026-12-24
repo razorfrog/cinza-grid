@@ -53,6 +53,12 @@
 		return hashFilter;
 	}
 
+	// The button that's on, by class for the look and by aria-pressed for screen readers
+	function markChecked( group, button ) {
+		group.find( '.is-checked' ).removeClass( 'is-checked' ).attr( 'aria-pressed', 'false' );
+		button.addClass( 'is-checked' ).attr( 'aria-pressed', 'true' );
+	}
+
 	function initGrid( gridElem ) {
 		// Set each grid up once. A grid another script already made into an Isotope
 		// grid still gets its options: .isotope( options ) updates that instance.
@@ -91,10 +97,16 @@
 		// before the grid is set up. Isotope takes over hiding them from here.
 		gridElem.children( '.cinza-grid-later' ).removeClass( 'cinza-grid-later' );
 
+		// Until now the CSS kept the items in rows, so the page didn't jump (see .cinza-grid-pending).
+		gridElem.removeClass( 'cinza-grid-pending' );
+
+		// Visitors who ask their system for less motion: items change place at once.
+		var lessMotion = window.matchMedia && window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches;
+
 		var grid = gridElem.isotope({
 			itemSelector: '.cinza-grid-item',
 			layoutMode: opts.layout || 'fitRows',
-			transitionDuration: '0.4s',
+			transitionDuration: lessMotion ? 0 : '0.4s',
 			filter: limited ? inSet : '*',
 			getSortData: sortData
 		});
@@ -109,6 +121,14 @@
 			clearTimeout( relayoutTimer );
 			relayoutTimer = setTimeout( function() { grid.isotope( 'layout' ); }, 100 );
 		}
+
+		// Photos further down load only when they come near the window, and one without a width
+		// and height makes its item taller then: lay the grid out again.
+		gridElem.find( 'img[loading="lazy"]' ).each( function() {
+			if ( !this.complete && !( this.getAttribute( 'width' ) && this.getAttribute( 'height' ) ) ) {
+				$( this ).one( 'load', relayout );
+			}
+		});
 
 		// Work out which items to show (matching the filter, in the sort order,
 		// up to the limit), lay the grid out, and update the Load more button.
@@ -217,8 +237,7 @@
 			} else {
 				grid.isotope({ sortBy: sortByValue });
 			}
-			sortGroup.find( '.is-checked' ).removeClass( 'is-checked' );
-			$( this ).addClass( 'is-checked' );
+			markChecked( sortGroup, $( this ) );
 		});
 
 		// Filter buttons: one filter per group, combined
@@ -243,8 +262,7 @@
 				grid.isotope({ filter: filterValue });
 			}
 
-			buttonGroup.find( '.is-checked' ).removeClass( 'is-checked' );
-			button.addClass( 'is-checked' );
+			markChecked( buttonGroup, button );
 
 			// change query string in real time
 			if ( opts.queryString ) {

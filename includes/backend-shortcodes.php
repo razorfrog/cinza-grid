@@ -596,7 +596,7 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 	$sort_keys = array();
 
 	if (!empty($cgrid_sorting)) {
-		$sorts .= '<div id="cinza-grid-'.intval($grid_id).'-sorts" class="cinza-grid-button-group">';
+		$sorts .= '<div id="cinza-grid-'.intval($grid_id).'-sorts" class="cinza-grid-button-group" role="group" aria-label="'. esc_attr__( 'Sort', 'cinza-grid' ) .'">';
 			$sort_lines = preg_split("/\r\n|\n|\r/", $cgrid_sorting);
 			$sorts_btns_temp = '';
 			$original_order_flag = false;
@@ -610,11 +610,11 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 					$sort_label_raw = isset($sort_atts[1]) ? trim($sort_atts[1]) : '';
 
 					if ($sort_key_raw === 'default') {
-						$sorts_btns_temp .= '<button class="button is-checked" data-sort-by="original-order">'. esc_html($sort_label_raw) .'</button>';
+						$sorts_btns_temp .= '<button class="button is-checked" aria-pressed="true" data-sort-by="original-order">'. esc_html($sort_label_raw) .'</button>';
 						$original_order_flag = true;
 					} else {
 						$sort_key = sanitize_html_class($sort_key_raw);
-						$sorts_btns_temp .= '<button class="button" data-sort-by="'. esc_attr($sort_key) .'">'. esc_html($sort_label_raw) .'</button>';
+						$sorts_btns_temp .= '<button class="button" aria-pressed="false" data-sort-by="'. esc_attr($sort_key) .'">'. esc_html($sort_label_raw) .'</button>';
 						if ( '' !== $sort_key ) {
 							$sort_keys[] = $sort_key;
 						}
@@ -623,7 +623,7 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 			}
 
 			if ($original_order_flag == false) {
-				$sorts .= '<button class="button is-checked" data-sort-by="original-order">Default</button>' . $sorts_btns_temp;
+				$sorts .= '<button class="button is-checked" aria-pressed="true" data-sort-by="original-order">Default</button>' . $sorts_btns_temp;
 			} else {
 				$sorts .= $sorts_btns_temp;
 			}
@@ -649,10 +649,10 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 
 					$group_slug = sanitize_title( trim(strtolower($filter_substring2)) );
 
-					$filters .= '<div class="cinza-grid-button-group" data-filter-group="'. esc_attr($group_slug) .'">';
+					$filters .= '<div class="cinza-grid-button-group" role="group" aria-label="'. esc_attr( trim($filter_substring2) ) .'" data-filter-group="'. esc_attr($group_slug) .'">';
 
 						// First button
-						$filters .= '<button class="button is-checked" data-filter="*">'. esc_html( trim($filter_substring2) ) .'</button>';
+						$filters .= '<button class="button is-checked" aria-pressed="true" data-filter="*">'. esc_html( trim($filter_substring2) ) .'</button>';
 
 						// All other buttons
 						$filter_buttons = explode(",", $filter_substring3);
@@ -662,7 +662,7 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 								continue;
 							}
 							$btn_class = cgrid_filter_class( $btn_label );
-							$filters .= '<button class="button" data-filter=".'. esc_attr($btn_class) .'">'. esc_html($btn_label) .'</button>';
+							$filters .= '<button class="button" aria-pressed="false" data-filter=".'. esc_attr($btn_class) .'">'. esc_html($btn_label) .'</button>';
 						}
 					$filters .= '</div>';
 				}
@@ -689,12 +689,17 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 	wp_enqueue_script( 'cgrid-frontend' );
 
 	// Grid items
-	$grid = '<div id="cinza-grid-'.intval($grid_id).'" class="cinza-grid" data-cgrid="'. esc_attr( wp_json_encode( $cgrid_config ) ) .'">';
+	$grid = '<div id="cinza-grid-'.intval($grid_id).'" class="cinza-grid cinza-grid-pending" data-cgrid="'. esc_attr( wp_json_encode( $cgrid_config ) ) .'">';
 	if ( !empty( $posts ) ){
 		$debug = "";
 
 		$skin_parts = cgrid_parse_skin( isset($cgrid_skin['cgrid_skin_content']) ? (string) $cgrid_skin['cgrid_skin_content'] : '' );
 		$item_index = 0;
+
+		// Photos in the first two rows load with the page; the rest wait until they come near
+		// the window (since 2.4.0). The rows are counted at the widest breakpoint.
+		$eager_items = 2 * max( 1, intval($cgrid_columns_1), intval($cgrid_columns_2), intval($cgrid_columns_3), intval($cgrid_columns_4), intval($cgrid_columns_5) );
+		$eager_items = max( 0, intval( apply_filters( 'cgrid_eager_items', $eager_items, $grid_id ) ) );
 		foreach ( $posts as $post ) {
 			$filter_classes = "";
 
@@ -719,8 +724,12 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 				}
 			}
 			$later_class = ( $cgrid_load_more > 0 && $item_index >= $cgrid_load_more ) ? ' cinza-grid-later' : '';
+			$item_html = cgrid_render_skin( $skin_parts, $post );
+			if ( $item_index >= $eager_items ) {
+				$item_html = cgrid_lazy_images( $item_html );
+			}
 			$item_index++;
-			$grid .= '<div class="cinza-grid-item cinza-grid-'. intval($post->ID) . esc_attr($encoded_classes) . $later_class .'">'. cgrid_render_skin( $skin_parts, $post ) .'</div>';
+			$grid .= '<div class="cinza-grid-item cinza-grid-'. intval($post->ID) . esc_attr($encoded_classes) . $later_class .'">'. $item_html .'</div>';
 		}
 	}
 	$grid .= '</div>';
@@ -743,6 +752,30 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 
 	//return $debug . $sorts . $filters . $grid . $style . $script;
 	return $sorts . $filters . $grid . $style;
+}
+
+/**
+ * Add loading="lazy" to the images in a grid item that don't say how to load.
+ *
+ * Only images with a width and a height: without them the browser can't keep their space free,
+ * and the page would jump as they load (%imgurl% in a skin's own <img> tag, usually).
+ *
+ * @param string $html Grid item.
+ * @return string
+ */
+function cgrid_lazy_images( $html ) {
+	// Attribute values are read whole, so a > inside one (an alt text) doesn't end the tag.
+	$lazy = preg_replace_callback( '/<img\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>/i', function( $match ) {
+		$names = preg_replace( '/"[^"]*"|\'[^\']*\'/', '', $match[0] );
+		if ( preg_match( '/\s(loading|fetchpriority)\s*=/i', $names ) ) {
+			return $match[0];
+		}
+		if ( ! preg_match( '/\swidth\s*=/i', $names ) || ! preg_match( '/\sheight\s*=/i', $names ) ) {
+			return $match[0];
+		}
+		return '<img loading="lazy"' . substr( $match[0], 4 );
+	}, $html );
+	return null === $lazy ? $html : $lazy;
 }
 
 /**
