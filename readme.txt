@@ -4,7 +4,7 @@ Tags: grid, post grid, display post, metafizzy, isotope
 Requires at least: 5.2
 Tested up to: 7.2
 Requires PHP: 7.2
-Stable tag: 2.4.1
+Stable tag: 2.4.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -65,7 +65,7 @@ Example: if your template has `<span class="item-title">%title%</span>` and `<sp
     item-title / Name
     item-year / Year
 
-Numbers, such as prices, years or counts, sort as numbers, so `9` comes before `10`. Currency signs, thousands commas and `%` are ignored. Text sorts A to Z, ignoring capitals.
+Numbers, such as prices, years or counts, sort as numbers, so `9` comes before `10`. Currency signs, thousands commas and `%` are ignored. Text sorts A to Z, ignoring capitals. When a column mixes them, numbers come first, then text, then items where it's blank.
 
 **Filters: buttons that show only some items**
 
@@ -97,7 +97,7 @@ The HTML for one item, repeated for every post. It can use HTML, shortcodes and 
 * `%tax('taxonomy_name')%`: the post's terms, separated by spaces
 * `%taxsep('taxonomy_name')%`: the terms separated by commas
 * `%taxurl('taxonomy_name')%`: the terms as links, separated by commas
-* `%meta('field_name')%`: a custom field's value. Hidden fields (names that start with `_`) work only in grids made and last saved by an Editor or Administrator.
+* `%meta('field_name')%`: a custom field's value. A field that holds a list shows its values separated by commas. Hidden fields (names that start with `_`) work only in grids made and last saved by an Editor or Administrator.
 * `%[shortcode]%`: a shortcode's output. The post's ID is added as `id`, so `%[my_shortcode size="small"]%` runs `[my_shortcode size="small" id="123"]`.
 
 A simple card with a linked image, title, date and excerpt:
@@ -206,6 +206,25 @@ Ask in the <a href="https://wordpress.org/support/plugin/cinza-grid/" target="_b
 == Changelog ==
 
 Newest first. Dates are YYYY-MM-DD.
+
+= 2.4.2 (2027-01-02) =
+Fixed
+* Two groups of filter buttons with the same "All" label no longer overwrite each other.
+* Filter buttons in Japanese, Russian and other alphabets work.
+* With Filter links on, the browser's Back button undoes a filter, and links copied from a grid with several groups open with the right filter.
+* When the same grid is on a page twice, each one's buttons work.
+* Sort buttons handle columns that mix numbers, text and blanks: numbers first, then text, then blanks.
+* Order by ID orders by ID. It used to order by date.
+* %meta()% shows a list field's values separated by commas instead of the word "Array", and a field that holds an object no longer stops the page.
+* %tax()%, %taxsep()% and %taxurl()% print nothing for a post without terms, instead of "Invalid taxonomy."
+* Backslashes in the template, like the ones in %date('j \d\e F')%, are kept when you save.
+* A grid in a popup or tab is laid out when it opens, and removing it no longer causes script errors.
+* The Load more button goes away once Limit items on filter is reached, and the keyboard focus stays put if the visitor has moved on.
+* Lazy loading no longer changes an image tag written inside another tag's attribute.
+* A breakpoint set to 0 columns shows one column.
+* Filter links jump instead of scrolling for visitors who ask their device for less motion.
+Improved
+* Grids with featured images need far fewer database queries.
 
 = 2.4.1 (2027-01-02) =
 Security
@@ -518,6 +537,9 @@ Added
 First beta release.
 
 == Upgrade Notice ==
+
+= 2.4.2 =
+Fixes filter buttons, filter links, sorting and template tags. If a grid is set to order by ID, its order will change: it used to order by date.
 
 = 2.4.1 =
 Security release. Please update. If a grid is pending, private or scheduled, publish it so visitors can see it. Hidden custom fields (names that start with _) now need a grid made and saved by an Editor or Administrator.

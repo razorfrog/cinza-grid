@@ -335,7 +335,7 @@ function cgrid_skin_tag_value( $match, $post, $context = 'text', $allow_hidden =
 			case 'date':
 				return array( 'text', esc_html( get_the_date( $argument, $post->ID ) ) );
 			case 'meta':
-				return array( 'text', esc_html( cgrid_get_field( $post->ID, $argument, $allow_hidden ) ) );
+				return array( 'text', esc_html( cgrid_meta_text( cgrid_get_field( $post->ID, $argument, $allow_hidden ) ) ) );
 			case 'img':
 				return array( 'html', get_the_post_thumbnail( $post->ID, $argument ) );
 			case 'imgurl':
@@ -344,8 +344,11 @@ function cgrid_skin_tag_value( $match, $post, $context = 'text', $allow_hidden =
 
 		// tax, taxsep and taxurl
 		$term_list = get_the_terms( $post->ID, $argument );
-		if ( ! $term_list || is_wp_error( $term_list ) ) {
-			return array( 'text', 'Invalid taxonomy.' );
+		if ( is_wp_error( $term_list ) ) {
+			return array( 'text', 'Invalid taxonomy.' ); // No taxonomy has this name.
+		}
+		if ( ! $term_list ) {
+			return array( 'text', '' );
 		}
 		$terms_array = array();
 		foreach ( $term_list as $term ) {
@@ -625,6 +628,26 @@ function cgrid_get_field( $post_id, $key, $allow_hidden ) {
 }
 
 /**
+ * A custom field's value as text.
+ *
+ * A list (like an ACF checkbox field) becomes its values separated by commas.
+ * Objects that can't be printed are left out.
+ *
+ * @param mixed $value Value from cgrid_get_field().
+ * @return string
+ */
+function cgrid_meta_text( $value ) {
+	if ( is_array( $value ) ) {
+		$values = array_map( 'cgrid_meta_text', $value );
+		return implode( ', ', array_filter( $values, 'strlen' ) );
+	}
+	if ( is_object( $value ) ) {
+		return method_exists( $value, '__toString' ) ? (string) $value : '';
+	}
+	return (string) $value;
+}
+
+/**
  * Print one grid. cgrid_shortcode() has checked that it may be shown.
  *
  * @param int   $grid_id       Grid.
@@ -687,6 +710,11 @@ function cgrid_render_grid( $grid_id, $cgrid_options ) {
 	$cgrid_columns_5   = isset($cgrid_options['cgrid_columns_5']) ? esc_attr($cgrid_options['cgrid_columns_5']) : '5';
 	$cgrid_height_5    = isset($cgrid_options['cgrid_height_5']) ? esc_attr($cgrid_options['cgrid_height_5']) : '0';
 	$cgrid_spacing_5   = isset($cgrid_options['cgrid_spacing_5']) ? esc_attr($cgrid_options['cgrid_spacing_5']) : '20';
+
+	// The setting is saved as id, but WordPress only knows ID and would order by date.
+	if ( 'id' === $cgrid_orderby ) {
+		$cgrid_orderby = 'ID';
+	}
 
 	// Saved settings can name any post type, so check it here too.
 	if ( ! in_array( $cgrid_posttype, cgrid_post_types(), true ) ) {
@@ -827,6 +855,9 @@ function cgrid_render_grid( $grid_id, $cgrid_options ) {
 								continue;
 							}
 							$btn_class = cgrid_filter_class( $btn_label );
+							if ( '' === $btn_class ) {
+								continue;
+							}
 							$filters .= '<button class="button" aria-pressed="false" data-filter=".'. esc_attr($btn_class) .'">'. esc_html($btn_label) .'</button>';
 						}
 					$filters .= '</div>';
@@ -858,7 +889,16 @@ function cgrid_render_grid( $grid_id, $cgrid_options ) {
 	if ( !empty( $posts ) ){
 		$debug = "";
 
-		$skin_parts = cgrid_parse_skin( isset($cgrid_skin['cgrid_skin_content']) ? (string) $cgrid_skin['cgrid_skin_content'] : '' );
+		$skin_content = isset($cgrid_skin['cgrid_skin_content']) ? (string) $cgrid_skin['cgrid_skin_content'] : '';
+		$skin_parts   = cgrid_parse_skin( $skin_content );
+
+		// Load every featured image's data at once, instead of with separate queries for each item.
+		if ( false !== strpos( $skin_content, '%img' ) ) {
+			$thumbnail_query        = new WP_Query();
+			$thumbnail_query->posts = $posts;
+			update_post_thumbnail_cache( $thumbnail_query );
+		}
+
 		$item_index = 0;
 
 		// Photos in the first two rows load with the page; the rest wait until they come near
@@ -929,8 +969,14 @@ function cgrid_render_grid( $grid_id, $cgrid_options ) {
  * @return string
  */
 function cgrid_lazy_images( $html ) {
-	// Attribute values are read whole, so a > inside one (an alt text) doesn't end the tag.
-	$lazy = preg_replace_callback( '/<img\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>/i', function( $match ) {
+	// Every tag is read whole, with its attribute values, so a > inside one (an alt text) doesn't
+	// end the tag and an <img> written inside one (a data attribute) isn't taken for an image.
+	// The same goes for comments and for elements that hold plain text.
+	$pattern = '/<!--.*?-->|<(script|style|textarea|title)\b.*?<\/\1\s*>|<[a-z](?:[^>"\']|"[^"]*"|\'[^\']*\')*+>/is';
+	$lazy    = preg_replace_callback( $pattern, function( $match ) {
+		if ( ! preg_match( '/^<img\b/i', $match[0] ) ) {
+			return $match[0];
+		}
 		$names = preg_replace( '/"[^"]*"|\'[^\']*\'/', '', $match[0] );
 		if ( preg_match( '/\s(loading|fetchpriority)\s*=/i', $names ) ) {
 			return $match[0];
@@ -950,14 +996,22 @@ function cgrid_lazy_images( $html ) {
  * and the slug "sci-fi-fantasy" all become cgf-sci-fi-fantasy, so buttons
  * match whether they use a term's name or its slug, with any capitals,
  * spaces or punctuation. The prefix keeps values that start with a digit,
- * like years, valid as CSS classes.
+ * like years, valid as CSS classes. Letters of any language are kept
+ * (since 2.4.2): "Новости" becomes cgf-новости.
  *
  * @param string $value Button label, term name or slug, or field value.
  * @return string Class, or '' when nothing is left of the value.
  */
 function cgrid_filter_class( $value ) {
 	$value = html_entity_decode( (string) $value, ENT_QUOTES, 'UTF-8' );
-	$slug  = sanitize_html_class( sanitize_title( $value ) );
+	$title = rawurldecode( sanitize_title( $value ) ); // WordPress writes other alphabets as %d0%bd.
+	$slug  = preg_replace( '/[^A-Za-z0-9_\x{80}-\x{FFFF}-]|[\p{Z}\p{C}]/u', '', $title );
+	if ( null === $slug ) { // Not valid UTF-8.
+		$slug = sanitize_html_class( sanitize_title( $value ) );
+	}
+	if ( '' === $slug && '' !== trim( $value ) ) {
+		$slug = 'x' . substr( md5( trim( $value ) ), 0, 8 ); // Only symbols, like "+" or an emoji.
+	}
 	return '' === $slug ? '' : 'cgf-' . $slug;
 }
 
@@ -1008,7 +1062,7 @@ function cgrid_filter_meta_replace($post, $filters_temp, $allow_hidden = false) 
 			return '';
 		}
 		// ensure valid CSS class fragment
-		$meta_class            = sanitize_html_class( strtolower( preg_replace('/\s+/', '-', $meta_formatted) ) );
+		$meta_class            = sanitize_html_class( strtolower( preg_replace('/\s+/', '-', cgrid_meta_text( $meta_formatted ) ) ) );
 		return " " . $meta_class;
 	}
 }
@@ -1034,6 +1088,7 @@ function cgrid_filter_tax_replace($post, $filters_temp) {
 }
 
 function cgrid_css_breakpoint($grid_id, $breakpoint, $col, $full_width, $height, $space) {
+	$col   = max( 1, intval( $col ) );
 	$style = "
 	@media only screen and (min-width: ". intval($breakpoint) ."px) {";
 
