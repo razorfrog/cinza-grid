@@ -11,7 +11,9 @@
   font-display: block;
 }
 
-[class^="icon-"], [class*=" icon-"] {
+/* Only on this plugin's own screens, and only its own icons (since 2.4.3): these names are
+   common, and the file loads on every admin screen. */
+.post-type-cinza_grid .icon[class*=" icon-"] {
   /* use !important to prevent issues with browser extensions that change fonts */
   font-family: 'icomoon' !important;
   speak: never;
@@ -26,44 +28,35 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-.icon-bin:before {
+.post-type-cinza_grid .icon.icon-bin:before {
   content: "\e904";
 }
-.icon-cross:before {
+.post-type-cinza_grid .icon.icon-cross:before {
   content: "\e905";
 }
-.icon-cancel:before {
+.post-type-cinza_grid .icon.icon-cancel:before {
   content: "\e905";
 }
-.icon-close:before {
+.post-type-cinza_grid .icon.icon-close:before {
   content: "\e905";
 }
-.icon-quit:before {
+.post-type-cinza_grid .icon.icon-quit:before {
   content: "\e905";
 }
-.icon-remove:before {
+.post-type-cinza_grid .icon.icon-remove:before {
   content: "\e905";
 }
-.icon-move:before {
+.post-type-cinza_grid .icon.icon-move:before {
   content: "\e903";
 }
-.icon-edit-copy:before {
+.post-type-cinza_grid .icon.icon-edit-copy:before {
   content: "\e902";
 }
-.icon-view-slider:before {
+.post-type-cinza_grid .icon.icon-view-slider:before {
   content: "\e900";
 }
-.icon-view-grid:before {
+.post-type-cinza_grid .icon.icon-view-grid:before {
   content: "\e901";
-}
-
-
-/* Replace Cinza Grid dashicon */
-  
-#menu-posts-cinza_grid .dashicons-admin-generic:before {
-    font-family: 'icoMoon' !important;
-    content: '\e901';
-    font-size: 1.3em!important;
 }
 
 /* Shortcode */
@@ -74,19 +67,19 @@
 }
 
 #cgrid-shortcode .inside,
-tbody .column-shortcode {
+.post-type-cinza_grid tbody .column-shortcode {
     margin: 0;
     display: flex;
 	justify-content: space-between;
 }
 
 #cgrid-shortcode .cgrid_shortcode_copy_input,
-tbody .column-shortcode .cgrid_shortcode_copy_input {
+.post-type-cinza_grid tbody .column-shortcode .cgrid_shortcode_copy_input {
 	width: calc(100% - 90px);
 }
 
 #cgrid-shortcode .button,
-tbody .column-shortcode .button {
+.post-type-cinza_grid tbody .column-shortcode .button {
 	position: relative;
     width: 80px;
     height: 30px;
@@ -94,6 +87,6 @@ tbody .column-shortcode .button {
 }
 
 #cgrid-shortcode .button .icon,
-tbody .column-shortcode .button .icon {
+.post-type-cinza_grid tbody .column-shortcode .button .icon {
 	margin-right: 3px;
 }

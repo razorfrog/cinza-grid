@@ -16,11 +16,3 @@
 .icon-view-grid:before {
     content: "\e901";
 }
-
-/* Replace Cinza Grid dashicon */
-  
-#menu-posts-cinza_grid .dashicons-admin-generic:before {
-    font-family: 'icoMoon' !important;
-    content: '\e901';
-    font-size: 1.3em!important;
-}
