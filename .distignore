@@ -6,6 +6,7 @@
 .DS_Store
 __MACOSX
 README.md
+favicon.png
 phpcs.xml.dist
 composer.json
 composer.lock
