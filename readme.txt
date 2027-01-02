@@ -207,7 +207,7 @@ Ask in the <a href="https://wordpress.org/support/plugin/cinza-grid/" target="_b
 
 Newest first. Dates are YYYY-MM-DD.
 
-= 2.4.2 (unreleased) =
+= 2.4.2 (2027-01-02) =
 Fixed
 * Two groups of filter buttons with the same "All" label no longer overwrite each other.
 * Filter buttons in Japanese, Russian and other alphabets work.
