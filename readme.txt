@@ -4,7 +4,7 @@ Tags: grid, post grid, display post, metafizzy, isotope
 Requires at least: 5.2
 Tested up to: 7.2
 Requires PHP: 7.2
-Stable tag: 2.4.2
+Stable tag: 2.4.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -206,6 +206,11 @@ Ask in the <a href="https://wordpress.org/support/plugin/cinza-grid/" target="_b
 == Changelog ==
 
 Newest first. Dates are YYYY-MM-DD.
+
+= 2.4.3 (2027-01-02) =
+Fixed
+* The plugin's own icon shows in the admin menu again on WordPress 7.2.
+* The plugin's admin styles no longer change other plugins' icons and Shortcode columns.
 
 = 2.4.2 (2027-01-02) =
 Fixed

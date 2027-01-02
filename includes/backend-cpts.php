@@ -6,6 +6,20 @@ defined( 'ABSPATH' ) || exit;
 // Register CPT: cgrid
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+/**
+ * The menu icon, as an SVG that WordPress colors itself. Up to 2.4.2 the stylesheet swapped the
+ * gear for an icon font, which stopped working when WordPress 7.2 began drawing the gear as an SVG.
+ *
+ * @return string
+ */
+function cgrid_menu_icon() {
+	// Four outlined squares: the view-grid shape in the icon font, 18px wide with a 1px margin.
+	$svg = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="-1 -1 22 22"><path fill="black" fill-rule="evenodd" d="M0 0h9v9h-9zM2 2v5h5v-5zM11 0h9v9h-9zM13 2v5h5v-5zM0 11h9v9h-9zM2 13v5h5v-5zM11 11h9v9h-9zM13 13v5h5v-5z"/></svg>';
+
+	// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- the format WordPress asks for.
+	return 'data:image/svg+xml;base64,' . base64_encode( $svg );
+}
+
 add_action( 'init', 'cgrid_register_post_type' );
 function cgrid_register_post_type() {
 	$labels = [
@@ -60,7 +74,7 @@ function cgrid_register_post_type() {
 			'has_archive'         => false,
 			'rest_base'           => '',
 			'show_in_menu'        => true,
-			'menu_icon'           => 'dashicons-admin-generic',
+			'menu_icon'           => cgrid_menu_icon(),
 			'menu_position'       => '',
 			'capability_type'     => 'post',
 			'supports'            => ['title', 'revisions', 'custom-fields'],
