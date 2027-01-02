@@ -244,31 +244,16 @@ function cgrid_meta_box_options( $post ) {
 				</td>
 				<td class="cgrid-options col-2"><?php
 
-					// Get a list of all registered post type objects
-					// https://developer.wordpress.org/reference/functions/get_post_types/
-					$args = array(
-						 'public' => true,
-						 '_builtin' => false,
-					);
-
-					$output = 'names'; // 'names' or 'objects' (default: 'names')
-					$operator = 'and'; // 'and' or 'or' (default: 'and')
-
-					$post_types = get_post_types( $args, $output, $operator );
-					array_unshift($post_types, 'post', 'page');
+					$post_types = cgrid_post_types();
 
 					if ( $post_types ) { // If there are any custom public post types.
 							echo '<select name="cgrid_posttype" id="cgrid_posttype">';
 							foreach ( $post_types  as $post_type ) {
-								if (
-										0 !== strpos( $post_type, 'cinza_' ) &&
-										0 !== strpos( $post_type, 'wpb_' )
-								) {?>
-									<option value="<?php echo esc_attr( strtolower( $post_type ) ); ?>" <?php if ( isset( $temp_posttype ) && ( $temp_posttype == $post_type ) ) echo 'selected="selected"'; ?>>
+								?>
+									<option value="<?php echo esc_attr( $post_type ); ?>" <?php if ( isset( $temp_posttype ) && ( $temp_posttype == $post_type ) ) echo 'selected="selected"'; ?>>
 										<?php echo esc_html( $post_type ); ?>
 									</option>
-									<?php
-								}
+								<?php
 							}
 							echo '</select>';
 					}?>
@@ -658,7 +643,7 @@ function cgrid_meta_box_skin() {
 						</tr>
 						<tr>
 							<td><code>%meta('field_name')%</code></td>
-							<td><em>Returns meta data</em></td>
+							<td><em>Returns meta data. Hidden fields (names that start with _) stay blank in grids made or last saved by an Author or Contributor.</em></td>
 						</tr>
 						<tr>
 							<td><code>%[shortcode]%</code></td>
@@ -837,7 +822,7 @@ function cgrid_skin_allowed_html() {
 	return $allowed;
 }
 
-add_action( 'save_post', 'cgrid_save_fields_meta_boxes' );
+add_action( 'save_post_cinza_grid', 'cgrid_save_fields_meta_boxes' );
 function cgrid_save_fields_meta_boxes( $post_id ) {
 
 	// ===== Nonce: read safely, sanitize, then verify =====
@@ -865,6 +850,11 @@ function cgrid_save_fields_meta_boxes( $post_id ) {
 	$cgrid_orderby      = isset( $_POST['cgrid_orderby'] )      ? sanitize_text_field( wp_unslash( $_POST['cgrid_orderby'] ) )      : '';
 	$cgrid_order        = isset( $_POST['cgrid_order'] )        ? sanitize_text_field( wp_unslash( $_POST['cgrid_order'] ) )        : '';
 	$cgrid_layout       = isset( $_POST['cgrid_layout'] )       ? sanitize_key(        wp_unslash( $_POST['cgrid_layout'] ) )       : '';
+
+	// Only the post types in the menu.
+	if ( ! in_array( $cgrid_posttype, cgrid_post_types(), true ) ) {
+		$cgrid_posttype = 'post';
+	}
 
 	// Keys / slugs
 	$cgrid_orderby_meta = isset( $_POST['cgrid_orderby_meta'] ) ? sanitize_key(        wp_unslash( $_POST['cgrid_orderby_meta'] ) ) : '';
@@ -973,6 +963,9 @@ function cgrid_save_fields_meta_boxes( $post_id ) {
 		'_cgrid_skin',
 		array( 'cgrid_skin_content' => $cgrid_skin_content )
 	);
+
+	// Decides whether the grid may use hidden custom fields, see cgrid_allow_hidden_fields().
+	update_post_meta( $post_id, '_cgrid_saved_by', get_current_user_id() );
 }
 
 ?>

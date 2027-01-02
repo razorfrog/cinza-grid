@@ -49,8 +49,9 @@ function cgrid_skin_any_tag_pattern() {
  *
  * Each part is one of:
  *  - a string: HTML to print as it is
- *  - array( 'match' => regex groups, 'context' => ..., 'attr' => ... )
- *  - array( 'value' => parts, 'is_url' => bool, 'unquoted' => bool ): a whole
+ *  - array( 'match' => regex groups, 'context' => ..., 'attr' => ..., 'css' => bool,
+ *    'script' => bool ): a tag. css: inside a CSS value or selector. script: inside <script>
+ *  - array( 'value' => parts, 'is_url' => bool, 'unquoted' => bool, 'element' => name ): a whole
  *    attribute value, when it needs a check once it is filled in
  *
  * Contexts: text (between HTML tags), raw (script, style, textarea, title),
@@ -72,11 +73,13 @@ function cgrid_parse_skin( $skin ) {
 	$value_start = 0;      // Index in $parts of the current attribute value.
 	$raw_element = '';     // Element whose content is raw text, like script.
 	$comment_end = '';
+	$element     = '';     // Name of the current HTML tag, '' when a template tag is part of it.
+	$before      = '';     // Text before this point in the current attribute value, script or style (those two start with the >).
 	$length      = strlen( $skin );
 	$i           = 0;
 
 	// Group the parts of a finished attribute value that needs a check later.
-	$end_value = function() use ( &$parts, &$html, &$attr, &$value_start, &$context, $url_attrs ) {
+	$end_value = function() use ( &$parts, &$html, &$attr, &$value_start, &$context, &$element, $url_attrs ) {
 		if ( '' !== $html ) {
 			$parts[] = $html;
 			$html    = '';
@@ -91,6 +94,7 @@ function cgrid_parse_skin( $skin ) {
 				'value'    => $value,
 				'is_url'   => $is_url,
 				'unquoted' => $unquoted,
+				'element'  => $element,
 			);
 			array_splice( $parts, $value_start, count( $value ), array( $group ) );
 		}
@@ -102,6 +106,7 @@ function cgrid_parse_skin( $skin ) {
 
 		// The start of an attribute value.
 		if ( 'value' === $context && false === strpos( " \t\n\r\f>", $char ) ) {
+			$before = '';
 			if ( '' !== $html ) {
 				$parts[] = $html;
 				$html    = '';
@@ -122,6 +127,7 @@ function cgrid_parse_skin( $skin ) {
 		if ( '%' === $char && preg_match( $pattern, $skin, $match, 0, $i ) ) {
 			if ( 'text' === $context && ( '<' === substr( $html, -1 ) || '</' === substr( $html, -2 ) ) ) {
 				$context     = 'name'; // Like <%meta('element')% class="...">.
+				$element     = '';
 				$attr        = '';
 				$raw_element = '';
 			}
@@ -129,11 +135,17 @@ function cgrid_parse_skin( $skin ) {
 				$parts[] = $html;
 				$html    = '';
 			}
-			$parts[] = array(
+			$attr_name = strtolower( substr( $attr, (int) strrpos( '%' . $attr, '%' ) ) );
+			$in_css    = 'raw' === $context ? 'style' === strtolower( $raw_element ) : ( 'style' === $attr_name && in_array( $context, array( 'quoted', 'unquoted' ), true ) );
+			$parts[]   = array(
 				'match'   => $match,
 				'context' => $context,
-				'attr'    => strtolower( substr( $attr, (int) strrpos( '%' . $attr, '%' ) ) ),
+				'attr'    => $attr_name,
+				// A tag where a CSS rule or declaration starts, like style="%meta('css')%", may hold whole declarations.
+				'css'     => $in_css && ! preg_match( '/(?:^>?|[;{}]|\*\/)\s*$/D', $before ),
+				'script'  => 'raw' === $context && 'script' === strtolower( $raw_element ),
 			);
+			$before   .= '%';
 			if ( 'name' === $context ) {
 				$context = 'name_part'; // The name goes on until a space, / or >.
 			} elseif ( 'tag' === $context ) {
@@ -163,6 +175,7 @@ function cgrid_parse_skin( $skin ) {
 					$i          += strlen( $match[0] );
 					$context     = ( $i < $length && '%' === $skin[ $i ] ) ? 'name_part' : 'tag'; // Like <h%meta('level')%>.
 					$attr        = '';
+					$element     = 'tag' === $context ? strtolower( $match[2] ) : '';
 					$raw_element = ( '' === $match[1] && in_array( strtolower( $match[2] ), array( 'script', 'style', 'textarea', 'title' ), true ) ) ? $match[2] : '';
 					continue 2;
 				}
@@ -203,6 +216,7 @@ function cgrid_parse_skin( $skin ) {
 				if ( '>' === $char ) {
 					$context = '' !== $raw_element ? 'raw' : 'text';
 					$attr    = '';
+					$before  = '';
 				} elseif ( 'value' === $context ) {
 					break; // Whitespace before the value.
 				} elseif ( '=' === $char && '' !== $attr ) {
@@ -240,7 +254,8 @@ function cgrid_parse_skin( $skin ) {
 				break;
 		}
 
-		$html .= $char;
+		$html   .= $char;
+		$before .= $char;
 		$i++;
 	}
 
@@ -257,24 +272,30 @@ function cgrid_parse_skin( $skin ) {
 /**
  * Fill in a parsed template for one post.
  *
- * @param array   $parts Parts from cgrid_parse_skin().
- * @param WP_Post $post  Grid item.
+ * @param array   $parts        Parts from cgrid_parse_skin().
+ * @param WP_Post $post         Grid item.
+ * @param bool    $allow_hidden Whether %meta()% may show hidden fields, see cgrid_allow_hidden_fields().
  * @return string
  */
-function cgrid_render_skin( $parts, $post ) {
+function cgrid_render_skin( $parts, $post, $allow_hidden = false ) {
 	$output = '';
 	foreach ( $parts as $part ) {
 		if ( is_string( $part ) ) {
 			$output .= $part;
 		} elseif ( isset( $part['value'] ) ) {
-			$value = cgrid_render_skin( $part['value'], $post );
+			$value = cgrid_render_skin( $part['value'], $post, $allow_hidden );
 			if ( $part['is_url'] ) {
-				$value = cgrid_skin_check_url( $part['value'], $value );
+				$value = cgrid_skin_check_url( $part['value'], $value, $part['element'] );
 			}
 			// An empty value without quotes would take the next attribute as its value.
 			$output .= ( $part['unquoted'] && '' === $value ) ? '""' : $value;
 		} else {
-			list( $type, $value ) = cgrid_skin_tag_value( $part['match'], $post, $part['context'] );
+			list( $type, $value ) = cgrid_skin_tag_value( $part['match'], $post, $part['context'], $allow_hidden );
+			if ( 'shortcode' !== $type && $part['css'] ) {
+				$value = cgrid_skin_css_value( $value );
+			} elseif ( 'shortcode' !== $type && $part['script'] ) {
+				$value = cgrid_skin_script_value( 'html' === $type ? esc_attr( $value ) : $value );
+			}
 			$output .= cgrid_skin_escape( $value, $type, $part['context'], $part['attr'] );
 		}
 	}
@@ -284,12 +305,13 @@ function cgrid_render_skin( $parts, $post ) {
 /**
  * The value of one template tag, safe to print between HTML tags.
  *
- * @param array   $match   Groups from cgrid_skin_any_tag_pattern().
- * @param WP_Post $post    Grid item.
- * @param string  $context Context from cgrid_parse_skin().
+ * @param array   $match        Groups from cgrid_skin_any_tag_pattern().
+ * @param WP_Post $post         Grid item.
+ * @param string  $context      Context from cgrid_parse_skin().
+ * @param bool    $allow_hidden Whether %meta()% may show hidden fields.
  * @return array Type (text, html or shortcode) and value.
  */
-function cgrid_skin_tag_value( $match, $post, $context = 'text' ) {
+function cgrid_skin_tag_value( $match, $post, $context = 'text', $allow_hidden = false ) {
 
 	// %[shortcode]%
 	if ( isset( $match[4] ) ) {
@@ -299,8 +321,8 @@ function cgrid_skin_tag_value( $match, $post, $context = 'text' ) {
 		// and = where the shortcode prints attributes, so a value can't add one.
 		$search  = 'tag' === $context ? array( '[', ']', '=' ) : array( '[', ']' );
 		$replace = 'tag' === $context ? array( '&#91;', '&#93;', '&#61;' ) : array( '&#91;', '&#93;' );
-		$params  = preg_replace_callback( '/' . cgrid_skin_any_tag_pattern() . '/', function( $param_match ) use ( $post, $search, $replace ) {
-			list( , $value ) = cgrid_skin_tag_value( $param_match, $post );
+		$params  = preg_replace_callback( '/' . cgrid_skin_any_tag_pattern() . '/', function( $param_match ) use ( $post, $search, $replace, $allow_hidden ) {
+			list( , $value ) = cgrid_skin_tag_value( $param_match, $post, 'text', $allow_hidden );
 			return str_replace( $search, $replace, esc_attr( $value ) );
 		}, $params );
 		return array( 'shortcode', do_shortcode( "[{$match[4]}{$params} id='{$post->ID}']" ) ); // Add the post ID to the shortcode parameters
@@ -313,7 +335,7 @@ function cgrid_skin_tag_value( $match, $post, $context = 'text' ) {
 			case 'date':
 				return array( 'text', esc_html( get_the_date( $argument, $post->ID ) ) );
 			case 'meta':
-				return array( 'text', esc_html( get_post_meta( $post->ID, $argument, true ) ) );
+				return array( 'text', esc_html( cgrid_get_field( $post->ID, $argument, $allow_hidden ) ) );
 			case 'img':
 				return array( 'html', get_the_post_thumbnail( $post->ID, $argument ) );
 			case 'imgurl':
@@ -393,10 +415,16 @@ function cgrid_skin_escape( $value, $type, $context, $attr ) {
 			return 'shortcode' === $type ? $value : str_replace( '=', '', esc_attr( $value ) );
 	}
 
+	// The page in srcdoc is read as HTML again, so entities need encoding once more.
+	if ( 'srcdoc' === $attr && 'shortcode' !== $type ) {
+		return htmlspecialchars( $value, ENT_QUOTES, 'UTF-8', true );
+	}
+
 	// Event handlers, like onclick="show('%title%')": also escape for a JavaScript string.
 	if ( 'shortcode' !== $type && 0 === strpos( $attr, 'on' ) ) {
 		$value = html_entity_decode( $value, ENT_QUOTES, 'UTF-8' );
 		$value = substr( wp_json_encode( $value, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ), 1, -1 );
+		$value = strtr( $value, array( '`' => '\u0060', '$' => '\u0024' ) ); // Can't end a `template string` or run code in one.
 	}
 
 	$value = esc_attr( $value );
@@ -417,14 +445,48 @@ function cgrid_skin_escape( $value, $type, $context, $attr ) {
 }
 
 /**
+ * Make a value safe inside a JavaScript or JSON string in a <script>.
+ *
+ * Quotes, < and > are already encoded as HTML entities.
+ *
+ * @param string $value Value from cgrid_skin_tag_value().
+ * @return string
+ */
+function cgrid_skin_script_value( $value ) {
+	return strtr( $value, array(
+		'\\' => '\\\\',
+		'`'  => '\u0060',
+		'$'  => '\u0024',
+		"\n" => '\n',
+		"\r" => '\r',
+	) );
+}
+
+/**
+ * Keep a value inside the one CSS value or selector it is used in, like
+ * style="color: %meta('color')%": it can't add more declarations or rules.
+ *
+ * @param string $value Value from cgrid_skin_tag_value().
+ * @return string
+ */
+function cgrid_skin_css_value( $value ) {
+	$value = html_entity_decode( $value, ENT_QUOTES, 'UTF-8' ); // Entities end with a ; too.
+	$value = str_replace( array( ';', '{', '}' ), '', $value );
+	$value = str_replace( array( '/*', '*/' ), ' ', $value );
+	$value = preg_replace( '/\\\\+$/D', '', $value ); // A last \ would escape what follows.
+	return esc_html( $value );
+}
+
+/**
  * Block unsafe schemes, like javascript:, that a post's value brings into a
  * link or source attribute. A scheme typed in the template itself is kept.
  *
- * @param array  $parts Parts of the attribute's value.
- * @param string $value The value, filled in and escaped.
+ * @param array  $parts   Parts of the attribute's value.
+ * @param string $value   The value, filled in and escaped.
+ * @param string $element HTML tag the attribute is on.
  * @return string The value, or '#' when its scheme isn't allowed.
  */
-function cgrid_skin_check_url( $parts, $value ) {
+function cgrid_skin_check_url( $parts, $value, $element = '' ) {
 	$start = is_string( $parts[0] ) ? html_entity_decode( $parts[0], ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : '';
 	if ( preg_match( '/[:\/?#]/', $start ) ) {
 		return $value;
@@ -434,7 +496,8 @@ function cgrid_skin_check_url( $parts, $value ) {
 	$plain = preg_replace( '/[\x00-\x20]+/', '', html_entity_decode( $value, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
 	if ( preg_match( '/^([a-z][a-z0-9+.\-]*):/i', $plain, $match )
 		&& ! in_array( strtolower( $match[1] ), wp_allowed_protocols(), true )
-		&& ! preg_match( '/^data:image\//i', $plain ) ) {
+		// An image in a data: link is safe as an image, but an SVG can run scripts in a frame.
+		&& ! ( in_array( $element, array( 'img', 'source', 'video', 'input', 'image' ), true ) && preg_match( '/^data:image\//i', $plain ) ) ) {
 		return '#';
 	}
 
@@ -463,24 +526,115 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 	);
 
 	$grid_id = intval( $cgrid_atts['id'] );
-	$cgrid_options = get_post_meta($grid_id, '_cgrid_options', true);
-	$cgrid_skin = get_post_meta($grid_id, '_cgrid_skin', true);
+	$grid    = $grid_id > 0 ? get_post( $grid_id ) : null;
 
 	// Shortcode validation
-	if ( empty($grid_id) || !$grid_id || empty($cgrid_options) ) {
+	if ( ! $grid || 'cinza_grid' !== $grid->post_type ) {
+		return "<p class='cgrid-error'>ERROR: Please enter a valid Cinza Grid ID.</p>";
+	}
+	if ( 'trash' === $grid->post_status ) {
+		return "<p class='cgrid-error'>ERROR: The Cinza Grid does not exist or has been deleted.</p>";
+	}
+	if ( 'publish' !== $grid->post_status ) {
+		return "<p class='cgrid-error'>ERROR: This Cinza Grid is not published yet.</p>";
+	}
+	$cgrid_options = get_post_meta( $grid_id, '_cgrid_options', true );
+	if ( empty( $cgrid_options ) || ! is_array( $cgrid_options ) ) {
 		return "<p class='cgrid-error'>ERROR: Please enter a valid Cinza Grid ID.</p>";
 	}
 
-	$post_status = get_post_status($grid_id);
-	if ($post_status === false || $post_status === 'draft') {
-		return "<p class='cgrid-error'>ERROR: This Cinza Grid is not published yet.</p>";
+	// A grid inside one of its own items would never end.
+	static $rendering = array();
+	if ( isset( $rendering[ $grid_id ] ) ) {
+		return '';
+	}
+	$rendering[ $grid_id ] = true;
+	try {
+		return cgrid_render_grid( $grid_id, $cgrid_options );
+	} finally {
+		unset( $rendering[ $grid_id ] );
+	}
+}
+
+/**
+ * Post types a grid can show: posts, pages and public custom post types.
+ *
+ * @return string[]
+ */
+function cgrid_post_types() {
+	$post_types = array_merge( array( 'post', 'page' ), array_values( get_post_types( array( 'public' => true, '_builtin' => false ) ) ) );
+	$post_types = array_filter( $post_types, function( $post_type ) {
+		return 0 !== strpos( $post_type, 'cinza_' ) && 0 !== strpos( $post_type, 'wpb_' );
+	} );
+
+	/**
+	 * Filters the post types a grid can show. Every published post of these
+	 * types can be shown by anyone who can make a grid.
+	 *
+	 * @since 2.4.1
+	 * @param string[] $post_types Post type names.
+	 */
+	return array_values( (array) apply_filters( 'cgrid_post_types', $post_types ) );
+}
+
+/**
+ * Whether a grid may use hidden custom fields (names that start with _).
+ *
+ * They can hold private data, so only when the person who made the grid and
+ * the one who last saved it can both edit other people's posts (Editors and
+ * Administrators). Author 0 is a grid made by a script, such as WP-CLI, not by
+ * a user: WordPress records the ID of anyone who is logged in.
+ *
+ * @param int $grid_id Grid.
+ * @return bool
+ */
+function cgrid_allow_hidden_fields( $grid_id ) {
+	// Grids last saved before 2.4.1 have only WordPress's own record of who did.
+	$saved_by = get_post_meta( $grid_id, '_cgrid_saved_by', true );
+	if ( '' === $saved_by ) {
+		$saved_by = get_post_meta( $grid_id, '_edit_last', true );
 	}
 
-	// Fetch the post object to ensure it exists and is not trashed
-	$post = get_post($grid_id);
-	if (!$post || $post->post_status === 'trash') {
-		return "<p class='cgrid-error'>ERROR: The Cinza Grid does not exist or has been deleted.</p>";
+	$author = (int) get_post_field( 'post_author', $grid_id );
+	$allow  = ( 0 === $author || user_can( $author, 'edit_others_posts' ) )
+		&& ( '' === $saved_by || user_can( (int) $saved_by, 'edit_others_posts' ) );
+
+	/**
+	 * Filters whether a grid may use hidden custom fields.
+	 *
+	 * @since 2.4.1
+	 * @param bool $allow   Whether it may.
+	 * @param int  $grid_id Grid.
+	 */
+	return (bool) apply_filters( 'cgrid_allow_hidden_fields', $allow, $grid_id );
+}
+
+/**
+ * A custom field's value, or '' for a hidden field the grid may not use.
+ *
+ * @param int    $post_id      Grid item.
+ * @param string $key          Field name.
+ * @param bool   $allow_hidden See cgrid_allow_hidden_fields().
+ * @return mixed
+ */
+function cgrid_get_field( $post_id, $key, $allow_hidden ) {
+	if ( ! $key || ( ! $allow_hidden && is_protected_meta( $key, 'post' ) ) ) {
+		return '';
 	}
+	return get_post_meta( $post_id, $key, true );
+}
+
+/**
+ * Print one grid. cgrid_shortcode() has checked that it may be shown.
+ *
+ * @param int   $grid_id       Grid.
+ * @param array $cgrid_options Its settings.
+ * @return string
+ */
+function cgrid_render_grid( $grid_id, $cgrid_options ) {
+
+	$cgrid_skin   = get_post_meta( $grid_id, '_cgrid_skin', true );
+	$allow_hidden = cgrid_allow_hidden_fields( $grid_id );
 
 	// Get setting values with validation
 	$cgrid_posttype    = isset($cgrid_options['cgrid_posttype']) ? esc_attr($cgrid_options['cgrid_posttype']) : 'post';
@@ -533,6 +687,17 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 	$cgrid_columns_5   = isset($cgrid_options['cgrid_columns_5']) ? esc_attr($cgrid_options['cgrid_columns_5']) : '5';
 	$cgrid_height_5    = isset($cgrid_options['cgrid_height_5']) ? esc_attr($cgrid_options['cgrid_height_5']) : '0';
 	$cgrid_spacing_5   = isset($cgrid_options['cgrid_spacing_5']) ? esc_attr($cgrid_options['cgrid_spacing_5']) : '20';
+
+	// Saved settings can name any post type, so check it here too.
+	if ( ! in_array( $cgrid_posttype, cgrid_post_types(), true ) ) {
+		return "<p class='cgrid-error'>ERROR: This Cinza Grid's post type is not available.</p>";
+	}
+
+	// The order would give away something about a hidden field's values.
+	if ( ! $allow_hidden && '' !== $cgrid_orderby_meta && is_protected_meta( $cgrid_orderby_meta, 'post' ) ) {
+		$cgrid_orderby      = 'date';
+		$cgrid_orderby_meta = '';
+	}
 
 	// Retrieves an array of the latest posts, or posts matching the given criteria
 	// https://developer.wordpress.org/reference/functions/get_posts/
@@ -705,7 +870,7 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 
 			if (!empty($filters_temp)) {
 				foreach ($filter_lines as $filter_line) {
-					$filter_classes .= cgrid_filter_meta_replace($post, $filter_line);
+					$filter_classes .= cgrid_filter_meta_replace($post, $filter_line, $allow_hidden);
 				}
 				foreach ($filter_lines as $filter_line) {
 					$filter_classes .= cgrid_filter_tax_replace($post, $filter_line);
@@ -717,14 +882,14 @@ function cgrid_shortcode( $atts = [], $content = null, $tag = 'cinzagrid' ) {
 			if (!empty($filters_temp)) {
 				$match_classes = array();
 				foreach ($filter_lines as $filter_line) {
-					$match_classes = array_merge( $match_classes, cgrid_filter_item_classes( $post, $filter_line ) );
+					$match_classes = array_merge( $match_classes, cgrid_filter_item_classes( $post, $filter_line, $allow_hidden ) );
 				}
 				if ( $match_classes ) {
 					$encoded_classes .= ' ' . implode( ' ', array_unique( $match_classes ) );
 				}
 			}
 			$later_class = ( $cgrid_load_more > 0 && $item_index >= $cgrid_load_more ) ? ' cinza-grid-later' : '';
-			$item_html = cgrid_render_skin( $skin_parts, $post );
+			$item_html = cgrid_render_skin( $skin_parts, $post, $allow_hidden );
 			if ( $item_index >= $eager_items ) {
 				$item_html = cgrid_lazy_images( $item_html );
 			}
@@ -803,11 +968,12 @@ function cgrid_filter_class( $value ) {
  * %meta('field')% gives a class for the field's value, or for each value
  * when the field holds a list (like an ACF checkbox field).
  *
- * @param WP_Post $post        Grid item.
- * @param string  $filter_line One line of the Filters setting.
+ * @param WP_Post $post         Grid item.
+ * @param string  $filter_line  One line of the Filters setting.
+ * @param bool    $allow_hidden Whether hidden fields may be used.
  * @return string[]
  */
-function cgrid_filter_item_classes( $post, $filter_line ) {
+function cgrid_filter_item_classes( $post, $filter_line, $allow_hidden = false ) {
 	$classes = array();
 
 	if ( preg_match( cgrid_skin_tag_pattern( 'tax' ), $filter_line, $m ) ) {
@@ -819,7 +985,7 @@ function cgrid_filter_item_classes( $post, $filter_line ) {
 			}
 		}
 	} elseif ( preg_match( cgrid_skin_tag_pattern( 'meta' ), $filter_line, $m ) ) {
-		$values = get_post_meta( $post->ID, trim( $m[1] ), true );
+		$values = cgrid_get_field( $post->ID, trim( $m[1] ), $allow_hidden );
 		foreach ( (array) $values as $value ) {
 			if ( is_scalar( $value ) ) {
 				$classes[] = cgrid_filter_class( $value );
@@ -830,14 +996,14 @@ function cgrid_filter_item_classes( $post, $filter_line ) {
 	return array_filter( $classes );
 }
 
-function cgrid_filter_meta_replace($post, $filters_temp) {
+function cgrid_filter_meta_replace($post, $filters_temp, $allow_hidden = false) {
 	if (strpos($filters_temp, '%meta(') !== false) {
 		$meta_start_position   = strpos($filters_temp, "%meta(");
 		$meta_open_paranthesis = $meta_start_position + 5;
 		$meta_close_paranthesis= $meta_start_position + strpos(substr($filters_temp, $meta_start_position, $meta_start_position+50), ")");
 		$meta_code             = substr($filters_temp, $meta_start_position+1, $meta_close_paranthesis-$meta_start_position);
 		$meta_code_args        = substr($filters_temp, $meta_open_paranthesis+2, $meta_close_paranthesis-$meta_open_paranthesis-3);
-		$meta_formatted        = get_post_meta( $post->ID, $meta_code_args, true );
+		$meta_formatted        = cgrid_get_field( $post->ID, $meta_code_args, $allow_hidden );
 		if ( is_array( $meta_formatted ) ) { // List fields, like ACF checkboxes: these classes come from cgrid_filter_item_classes().
 			return '';
 		}

@@ -4,7 +4,7 @@ Tags: grid, post grid, display post, metafizzy, isotope
 Requires at least: 5.2
 Tested up to: 7.2
 Requires PHP: 7.2
-Stable tag: 2.4.0
+Stable tag: 2.4.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -97,7 +97,7 @@ The HTML for one item, repeated for every post. It can use HTML, shortcodes and 
 * `%tax('taxonomy_name')%`: the post's terms, separated by spaces
 * `%taxsep('taxonomy_name')%`: the terms separated by commas
 * `%taxurl('taxonomy_name')%`: the terms as links, separated by commas
-* `%meta('field_name')%`: a custom field's value
+* `%meta('field_name')%`: a custom field's value. Hidden fields (names that start with `_`) work only in grids made and last saved by an Editor or Administrator.
 * `%[shortcode]%`: a shortcode's output. The post's ID is added as `id`, so `%[my_shortcode size="small"]%` runs `[my_shortcode size="small" id="123"]`.
 
 A simple card with a linked image, title, date and excerpt:
@@ -207,7 +207,15 @@ Ask in the <a href="https://wordpress.org/support/plugin/cinza-grid/" target="_b
 
 Newest first. Dates are YYYY-MM-DD.
 
-= 2.4.0 (unreleased) =
+= 2.4.1 (2027-01-02) =
+Security
+* Hidden custom fields (names that start with _) stay blank in grids made or last saved by an Author or Contributor, in templates, filters and sorting by a field. Grids made and last saved by Editors and Administrators still show them. Developers can change this with the new cgrid_allow_hidden_fields filter.
+* A grid shows only posts, pages and public custom post types, the ones in the Post Type menu. Developers can add others with the new cgrid_post_types filter.
+* Only published grids are shown. Pending, private and scheduled grids used to be visible to visitors.
+* A grid placed inside its own items no longer loads itself without end.
+* Values are escaped more strictly inside script and style tags, style and srcdoc attributes, and backtick strings in onclick. Images in data: links work only on image tags.
+
+= 2.4.0 (2026-12-24) =
 Improved
 * The page no longer jumps while a grid loads. The items sit in rows right away, instead of in one long column until the script has run.
 * The selected filter button has readable text on themes that do not style buttons.
@@ -510,6 +518,9 @@ Added
 First beta release.
 
 == Upgrade Notice ==
+
+= 2.4.1 =
+Security release. Please update. If a grid is pending, private or scheduled, publish it so visitors can see it. Hidden custom fields (names that start with _) now need a grid made and saved by an Editor or Administrator.
 
 = 2.4.0 =
 Grids no longer make the page jump while loading, photos further down load later, and filter buttons tell screen readers which one is on.
