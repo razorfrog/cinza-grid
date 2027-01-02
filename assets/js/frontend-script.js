@@ -10,29 +10,31 @@
 ( function( $ ) {
 	'use strict';
 
-	// Sort by the text in an element, as a number when the text is a number
-	// (prices, years, counts), so 9 comes before 10. Text sorts A to Z, ignoring capitals.
-	function sortValue( selector ) {
-		return function( itemElem ) {
-			var text = $( itemElem ).find( selector ).first().text().trim();
-			var plain = text.replace( /[\s$€£¥,%]/g, '' ); // drop spaces, currency signs, thousands commas and %
-			if ( plain !== '' && /^-?\d*\.?\d+$/.test( plain ) ) {
-				return parseFloat( plain );
-			}
-			return text.toLowerCase();
-		};
+	// The text in an element, as a number when the text is a number (prices,
+	// years, counts), so 9 comes before 10. Capitals are ignored.
+	function sortValue( itemElem, selector ) {
+		var text = $( itemElem ).find( selector ).first().text().trim();
+		var plain = text.replace( /[\s$€£¥,%]/g, '' ); // drop spaces, currency signs, thousands commas and %
+		if ( plain !== '' && /^-?\d*\.?\d+$/.test( plain ) ) {
+			return parseFloat( plain );
+		}
+		return text.toLowerCase();
 	}
 
-	// flatten object by concatenating values
-	function concatValues( obj ) {
-		var value = '';
-		for ( var prop in obj ) {
-			if ( Object.prototype.hasOwnProperty.call( obj, prop ) ) {
-				value += obj[ prop ];
-			}
+	// Numbers first, then text from A to Z, then blanks. Comparing a number with
+	// text directly is always false in JavaScript, which left mixed columns in no order.
+	function compareValues( a, b ) {
+		var typeA = a === '' ? 2 : ( typeof a === 'number' ? 0 : 1 );
+		var typeB = b === '' ? 2 : ( typeof b === 'number' ? 0 : 1 );
+		if ( typeA !== typeB ) {
+			return typeA - typeB;
 		}
-		return value;
+		return a > b ? 1 : ( a < b ? -1 : 0 );
 	}
+
+	// The filter in a click's new address. It tells that address change apart from
+	// a link or the Back button, see onHashchange().
+	var clicked = null;
 
 	// URL query string
 	// Example: https://example.com/grid-page/#filter=.blue
@@ -46,8 +48,8 @@
 			return null;
 		}
 
-		// Only accept class filters like .blue.small or *, anything else could run code through jQuery
-		if ( hashFilter && !/^[A-Za-z0-9_.*, -]+$/.test( hashFilter ) ) {
+		// Only accept class filters like .blue.small or * (letters of any language), anything else could run code through jQuery
+		if ( hashFilter && !/^[A-Za-z0-9_.*, \u0080-\uFFFF-]+$/.test( hashFilter ) ) {
 			return null;
 		}
 		return hashFilter;
@@ -70,6 +72,13 @@
 		var opts = gridElem.data( 'cgrid' ) || {};
 		var gridId = gridElem.attr( 'id' );
 
+		// The grid's own buttons. The same grid can be on a page twice, and both copies
+		// have the same IDs: the second grid goes with the second set of buttons.
+		var copy = Math.max( 0, $( '[id="' + gridId + '"]' ).index( gridElem ) );
+		function part( name ) {
+			return $( '[id="' + gridId + '-' + name + '"]' ).eq( copy );
+		}
+
 		// Which items the grid may show when it shows only part of them (Load more,
 		// Limit items on filter). All items stay on the page; Isotope hides the rest.
 		var limited   = !!opts.limited;
@@ -79,7 +88,7 @@
 		var shown     = loadMore;
 		var curFilter = '*';
 		var curSort   = 'original-order';
-		var moreWrap  = $( '#' + gridId + '-more' );
+		var moreWrap  = part( 'more' );
 		var itemSet   = gridElem.children( '.cinza-grid-item' ).get();
 		if ( loadMore > 0 ) {
 			itemSet = itemSet.slice( 0, loadMore );
@@ -88,9 +97,29 @@
 			return itemSet.indexOf( itemElem || this ) !== -1;
 		}
 
+		// Isotope sorts by each item's place in the order, worked out here for all items at once.
 		var sortData = {};
+		function rankItems( key ) {
+			var rank = 0;
+			gridElem.children( '.cinza-grid-item' ).get().map( function( el ) {
+				return { el: el, value: sortValue( el, '.' + key ) };
+			}).sort( function( a, b ) {
+				return compareValues( a.value, b.value );
+			}).forEach( function( item, i, all ) {
+				if ( i && compareValues( all[ i - 1 ].value, item.value ) !== 0 ) {
+					rank++;
+				}
+				$.data( item.el, 'cgrid-rank-' + key, rank );
+			});
+		}
 		$.each( opts.sorts || [], function( i, key ) {
-			sortData[ key ] = sortValue( '.' + key );
+			rankItems( key );
+			sortData[ key ] = function( itemElem ) {
+				if ( $.data( itemElem, 'cgrid-rank-' + key ) === undefined ) {
+					rankItems( key ); // An item added later.
+				}
+				return $.data( itemElem, 'cgrid-rank-' + key );
+			};
 		});
 
 		// Items after the first ones start hidden in the HTML, so they don't flash
@@ -111,24 +140,47 @@
 			getSortData: sortData
 		});
 
+		// False once the grid is off the page, like in a popup that was closed.
+		function onPage() {
+			return !!grid.data( 'isotope' ) && document.documentElement.contains( gridElem[0] );
+		}
+		function layout() {
+			if ( onPage() ) {
+				grid.isotope( 'layout' );
+			}
+		}
+
 		// Lay the grid out again once images have loaded.
-		$( window ).on( 'load', function() {
-			grid.isotope( 'layout' );
-		});
+		$( window ).on( 'load', layout );
 
 		var relayoutTimer = null;
 		function relayout() {
 			clearTimeout( relayoutTimer );
-			relayoutTimer = setTimeout( function() { grid.isotope( 'layout' ); }, 100 );
+			relayoutTimer = setTimeout( layout, 100 );
 		}
 
-		// Photos further down load only when they come near the window, and one without a width
-		// and height makes its item taller then: lay the grid out again.
-		gridElem.find( 'img[loading="lazy"]' ).each( function() {
+		// An image without a width and height makes its item taller when it loads: lay the grid out
+		// again. Photos further down load only when they come near the window, and a grid added
+		// later (in a popup) gets no window load event.
+		gridElem.find( 'img' ).each( function() {
 			if ( !this.complete && !( this.getAttribute( 'width' ) && this.getAttribute( 'height' ) ) ) {
 				$( this ).one( 'load', relayout );
 			}
 		});
+
+		// A grid set up while hidden (in a closed popup or tab) has no width to work with:
+		// lay it out once it shows.
+		if ( window.ResizeObserver ) {
+			var wasHidden = !gridElem[0].offsetWidth;
+			new ResizeObserver( function() {
+				var hidden = !gridElem[0].offsetWidth;
+				if ( wasHidden && !hidden ) {
+					// On the next frame: changing the grid's size in here makes Safari report an error.
+					window.requestAnimationFrame( layout );
+				}
+				wasHidden = hidden;
+			}).observe( gridElem[0] );
+		}
 
 		// Work out which items to show (matching the filter, in the sort order,
 		// up to the limit), lay the grid out, and update the Load more button.
@@ -140,14 +192,12 @@
 			});
 			if ( curSort !== 'original-order' ) {
 				matching = matching.slice().sort( function( a, b ) {
-					// Same test as Isotope's own sort, so both agree when a column mixes numbers and text.
-					var x = a.sortData[ curSort ], y = b.sortData[ curSort ];
-					return x > y ? 1 : ( x < y ? -1 : 0 );
+					return a.sortData[ curSort ] - b.sortData[ curSort ];
 				});
 			}
 			var limit = loadMore > 0 ? shown : matching.length;
 			var capped = false;
-			if ( maxFilter > 0 && curFilter !== '*' && limit > maxFilter ) {
+			if ( maxFilter > 0 && curFilter !== '*' && limit >= maxFilter ) {
 				limit = maxFilter;
 				capped = true;
 			}
@@ -178,7 +228,12 @@
 
 			// After a click on Load more, move keyboard focus to the first new item.
 			if ( focusNew && newItems[0] ) {
+				var button = moreWrap.find( '.cinza-grid-load-more-button' )[0];
 				setTimeout( function() {
+					var active = document.activeElement;
+					if ( !onPage() || ( active && active !== document.body && active !== button ) ) {
+						return; // The visitor has moved on.
+					}
 					var target = $( newItems[0] ).find( 'a, button, input, select, textarea, [tabindex]' ).filter( ':visible' ).first();
 					if ( !target.length ) {
 						target = $( newItems[0] ).attr( 'tabindex', '-1' );
@@ -202,7 +257,7 @@
 				// once it's done, or a visitor already at the bottom of the page would get stuck.
 				var busy = false, pending = false;
 				var scrollCheck = function() {
-					if ( moreWrap.find( '.cinza-grid-load-more-button' ).prop( 'hidden' ) ) {
+					if ( !onPage() || moreWrap.find( '.cinza-grid-load-more-button' ).prop( 'hidden' ) ) {
 						return;
 					}
 					if ( busy ) {
@@ -227,9 +282,10 @@
 		}
 
 		// Sort buttons
-		var sortGroup = $( '#' + gridId + '-sorts' );
+		var sortGroup = part( 'sorts' );
 		sortGroup.on( 'click', 'button', function() {
 			var sortByValue = $( this ).attr( 'data-sort-by' );
+			$.each( opts.sorts || [], function( i, key ) { rankItems( key ); } );
 			grid.isotope( 'updateSortData' );
 			if ( limited ) {
 				curSort = sortByValue;
@@ -240,70 +296,123 @@
 			markChecked( sortGroup, $( this ) );
 		});
 
-		// Filter buttons: one filter per group, combined
-		var filters = {};
-		var filterButtonGroup = $( '#' + gridId + '-filters' );
+		// Filter buttons: one filter per group, combined. Groups go by their place,
+		// as two of them can have the same label.
+		var filters = [];
+		var filterValue = '';
+		var filterButtonGroup = part( 'filters' );
+		var filterGroups = filterButtonGroup.find( '.cinza-grid-button-group' );
 
-		filterButtonGroup.on( 'click', '.button', function( event ) {
-			var button = $( event.currentTarget );
-			var buttonGroup = button.parents( '.cinza-grid-button-group' );
-			var filterGroup = buttonGroup.attr( 'data-filter-group' );
-
-			filters[ filterGroup ] = button.attr( 'data-filter' );
-			var filterValue = concatValues( filters );
-
+		// Show the items that match the chosen button of every group.
+		function applyFilters() {
+			// '*' is the All button
+			filterValue = filters.join( '' ).replace( /\*/g, '' );
 			if ( limited ) {
-				// '*' is the All button; with several groups the value can be '*.cgf-red' or '**'
-				curFilter = filterValue.replace( /\*/g, '' ) || '*';
+				curFilter = filterValue || '*';
 				shown = loadMore; // a new filter starts again from the first items
 				refresh( false );
 			} else {
 				// set filter for Isotope, which triggers the script for layout
-				grid.isotope({ filter: filterValue });
+				grid.isotope({ filter: filterValue || '*' });
 			}
+		}
 
+		filterButtonGroup.on( 'click', '.button', function( event ) {
+			var button = $( event.currentTarget );
+			var buttonGroup = button.closest( '.cinza-grid-button-group' );
+
+			filters[ filterGroups.index( buttonGroup ) ] = button.attr( 'data-filter' );
+			applyFilters();
 			markChecked( buttonGroup, button );
 
 			// change query string in real time
 			if ( opts.queryString ) {
-				location.hash = 'filter=' + encodeURIComponent( filterValue.replace( /\.cgf-/g, '.' ) );
+				var oldHash = location.hash;
+				location.hash = 'filter=' + encodeURIComponent( filterValue.replace( /\.cgf-/g, '.' ) || '*' );
+				if ( location.hash !== oldHash ) {
+					clicked = { hash: location.hash, grid: gridElem[0] };
+				}
 			}
 		});
 
-		// Open the grid already filtered from a link like #filter=.blue.events,
-		// with an optional .scrollto-elementID at the end.
+		// The button for one part of a filter link, in a group that has none chosen yet if
+		// possible: two groups can have a button with the same name.
+		function findButton( name, chosen ) {
+			var buttons = filterButtonGroup.find( '.button' ).filter( function() {
+				return $( this ).attr( 'data-filter' ) === '.cgf-' + name;
+			});
+			var free = buttons.filter( function() {
+				return !chosen[ filterGroups.index( $( this ).closest( '.cinza-grid-button-group' ) ) ];
+			});
+			return free.length ? free.first() : buttons.first();
+		}
+
+		// Show what the address says: a link like #filter=.blue.events, with an optional
+		// .scrollto-elementID at the end, or the filter from before after the Back button.
 		function onHashchange() {
-			var hashFilter = getHashFilter();
 			// Filter links are part of the Query string option: off means the address is ignored.
-			if ( !opts.queryString || !hashFilter || !filterButtonGroup.length ) {
+			if ( !opts.queryString || !filterButtonGroup.length || !onPage() ) {
 				return;
 			}
 
-			var parts = hashFilter.replace( /^\./, '' ).split( '.' );
-			var scrollID = '';
+			var hashFilter = getHashFilter();
+			if ( !hashFilter && location.hash.length > 1 ) {
+				return; // A link to another part of the page.
+			}
 
-			parts.forEach( function( part ) {
-				part = part.trim();
-				if ( !part || part === '*' ) {
+			// A click in another grid on the page: follow it where this grid has the same
+			// button, and keep the other groups as they are.
+			var fromClick = clicked && clicked.hash === location.hash;
+			if ( fromClick && clicked.grid === gridElem[0] ) {
+				return;
+			}
+
+			var chosen = [];
+			var scrollID = '';
+			( hashFilter || '' ).split( '.' ).forEach( function( name ) {
+				name = name.replace( /\*/g, '' ).trim(); // Links copied before 2.4.2 can have a * after a name.
+				if ( !name ) {
 					return;
 				}
-				if ( part.indexOf( 'scrollto-' ) === 0 ) {
-					scrollID = part.replace( 'scrollto-', '' ); // IDs keep their capitals
+				if ( name.indexOf( 'scrollto-' ) === 0 ) {
+					scrollID = name.replace( 'scrollto-', '' ); // IDs keep their capitals
 					return;
 				}
-				part = part.toLowerCase();
-				var button = filterButtonGroup.find( '[data-filter=".cgf-' + part + '"]' ).first();
+				name = name.toLowerCase();
+				var button = findButton( name, chosen );
 				if ( !button.length ) {
 					// Links saved from 2.1.0 and earlier wrote & as -amp- (food-amp-leisure)
-					button = filterButtonGroup.find( '[data-filter=".cgf-' + part.replace( /-amp-/g, '-' ) + '"]' ).first();
+					button = findButton( name.replace( /-amp-/g, '-' ), chosen );
 				}
-				button.trigger( 'click' );
+				if ( button.length ) {
+					chosen[ filterGroups.index( button.closest( '.cinza-grid-button-group' ) ) ] = button;
+				}
 			});
 
-			if ( scrollID ) {
+			var changed = false;
+			filterGroups.each( function( i ) {
+				var button = chosen[ i ];
+				if ( !button ) {
+					if ( fromClick ) {
+						return;
+					}
+					button = $( this ).find( '[data-filter="*"]' ).first();
+				}
+				var value = button.attr( 'data-filter' );
+				if ( value !== ( filters[ i ] || '*' ) ) {
+					filters[ i ] = value;
+					markChecked( $( this ), button );
+					changed = true;
+				}
+			});
+			if ( changed ) {
+				applyFilters();
+			}
+
+			if ( scrollID && !fromClick ) {
 				var target = document.getElementById( scrollID );
 				if ( target ) {
-					target.scrollIntoView({ behavior: 'smooth' });
+					target.scrollIntoView({ behavior: lessMotion ? 'auto' : 'smooth' });
 				}
 			}
 		}
@@ -319,6 +428,12 @@
 			initGrid( $( this ) );
 		});
 	}
+
+	// Runs after every grid's own handler, which are added when the grids are set up.
+	function forgetClick() {
+		setTimeout( function() { clicked = null; }, 0 );
+	}
+	$( window ).on( 'hashchange', forgetClick );
 
 	// This file loads in the footer, after the grids, so set them up right away
 	// (before other scripts' ready handlers run), and again on ready in case an

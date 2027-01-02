@@ -949,19 +949,20 @@ function cgrid_save_fields_meta_boxes( $post_id ) {
 		'cgrid_spacing_5'    => (string) $cgrid_spacing_5,
 	);
 
-	update_post_meta( $post_id, '_cgrid_options', $new );
+	// update_post_meta() removes one level of slashes, so add it first: a backslash stays as typed.
+	update_post_meta( $post_id, '_cgrid_options', wp_slash( $new ) );
 
 	// -----------------------------
 	// Persist _cgrid_skin (no direct $_POST usage)
 	// -----------------------------
 	$raw_skin = filter_input( INPUT_POST, 'cgrid_skin_content', FILTER_UNSAFE_RAW );
-	$raw_skin = is_string( $raw_skin ) ? wp_unslash( $raw_skin ) : '';
+	$raw_skin = is_string( $raw_skin ) ? $raw_skin : ''; // filter_input() reads the form as it was sent, without the slashes WordPress adds to $_POST.
 	$cgrid_skin_content = cgrid_sanitize_skin( $raw_skin );
 
 	update_post_meta(
 		$post_id,
 		'_cgrid_skin',
-		array( 'cgrid_skin_content' => $cgrid_skin_content )
+		wp_slash( array( 'cgrid_skin_content' => $cgrid_skin_content ) )
 	);
 
 	// Decides whether the grid may use hidden custom fields, see cgrid_allow_hidden_fields().
